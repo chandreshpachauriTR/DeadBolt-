@@ -48,7 +48,24 @@ npx cap open android
 
 Moving to a new phone: Lobby → Cloud save shows a player code; paste it on the other device.
 
-**Storage.** With no config it keeps JSON files in `DATA_DIR` (default: OS temp dir). That is fine for trying it out, but container disks are wiped on redeploy, so real players need DynamoDB: set `TABLE_NAME` and give the task's IAM role `dynamodb:GetItem/PutItem/UpdateItem/Query` on a table with string keys `PK` (partition) and `SK` (sort). `/api/status` reports `"durable": true` once it is active. The DynamoDB adapter is unit-checked against stubbed calls only; it has not been run against real AWS.
+**Storage.** With no config the server keeps JSON files in `DATA_DIR`. That is fine for trying it out, but container disks are wiped on every redeploy, so real players need DynamoDB (below). `GET /api/status` only reports `"durable": true` after a live read of the table succeeds; otherwise it shows `storageError` (for example `ResourceNotFoundException` = wrong table name, `AccessDeniedException` = the role lacks the policy).
+
+### AWS setup (one time)
+1. **Create the table and policy.** `infra/dynamodb.yaml` is a CloudFormation template: a pay-per-request table with string keys `PK` (partition) and `SK` (sort), point-in-time recovery and encryption, plus a least-privilege policy allowing only `GetItem`, `PutItem`, `UpdateItem` and `Query` on that table.
+   ```bash
+   aws cloudformation deploy --template-file infra/dynamodb.yaml --stack-name deadbolt-data \
+     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides TableName=deadbolt-data
+   aws cloudformation describe-stacks --stack-name deadbolt-data --query "Stacks[0].Outputs"
+   ```
+   (Or paste the template into the CloudFormation console, or hand it to your platform team.)
+2. **Give the app access.** Attach the `PolicyArn` from the stack outputs to the IAM *task role* of the Lift app. Find it in ECS: the `deadbolt` service → task definition → "Task role" (not the execution role). If Lift manages that role, ask the Platform Engineering team to attach the policy.
+3. **Point the app at the table.** In the Lift portal, add the runtime environment variable `TABLE_NAME=deadbolt-data`, then redeploy.
+4. **Verify.**
+   ```bash
+   curl https://deadbolt.lift-portal.09566.aws-int.thomsonreuters.com/api/status
+   # expect: {"ok":true,"store":"dynamodb","durable":true,...}
+   ```
+   The container log also prints `storage check: ok` (or `FAILED: <reason>`) at startup. The DynamoDB code is unit-checked against stubbed calls; this first live check is its real test.
 
 | Env var | Default | |
 |---------|---------|--|

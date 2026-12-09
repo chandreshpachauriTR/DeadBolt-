@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Deadbolt player data (accounts, cloud saves, leaderboards) and the IAM policy the app needs.
+
+Parameters:
+  TableName:
+    Type: String
+    Default: deadbolt-data
+    Description: Becomes TABLE_NAME in the Lift portal.
+
+Resources:
+  DeadboltTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain          # player data survives a stack delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST  # no capacity to size; scales with players
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  DeadboltAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${TableName}-access"
+      Description: Least-privilege access for the Deadbolt container.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+            Resource: !GetAtt DeadboltTable.Arn
+
+Outputs:
+  TableName: { Value: !Ref DeadboltTable, Description: "Set TABLE_NAME to this in the Lift portal" }
+  PolicyArn: { Value: !Ref DeadboltAccessPolicy, Description: "Attach to the Lift task role" }

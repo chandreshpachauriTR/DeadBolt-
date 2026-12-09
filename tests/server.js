@@ -22,6 +22,15 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
 
   console.log("server api");
   await t("healthz and status", async () => { assert.strictEqual((await call("GET", "/healthz")).s, 200); const s = await call("GET", "/api/status"); assert.deepStrictEqual(s.j.episodes, ["study", "cafe", "garden", "library"]); assert.strictEqual(s.j.durable, false); });
+  await t("status only claims durable storage when it is reachable", async () => {
+    const mkSrv = async (store) => { const s = http.createServer(createApp({}, store)); await new Promise((r) => s.listen(0, "127.0.0.1", r)); return s; };
+    const good = Object.assign(new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), "db-test-"))), { kind: "dynamodb", durable: true });
+    let s = await mkSrv(good); let j = await (await fetch("http://127.0.0.1:" + s.address().port + "/api/status")).json(); s.close();
+    assert.deepStrictEqual([j.ok, j.durable, j.store], [true, true, "dynamodb"]);
+    const bad = Object.assign(new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), "db-test-"))), { kind: "dynamodb", durable: true, health: async () => ({ ok: false, error: "AccessDeniedException" }) });
+    s = await mkSrv(bad); j = await (await fetch("http://127.0.0.1:" + s.address().port + "/api/status")).json(); s.close();
+    assert.deepStrictEqual([j.ok, j.durable, j.storageError], [false, false, "AccessDeniedException"]);
+  });
   await t("serves the game with security headers", async () => { const r = await call("GET", "/"); assert.strictEqual(r.s, 200); assert.match(r.text, /Deadbolt/); assert.match(r.h.get("content-security-policy"), /default-src 'self'/); assert.strictEqual(r.h.get("x-content-type-options"), "nosniff"); });
   await t("blocks path traversal", async () => { for (const p of ["/../server/index.js", "/%2e%2e/package.json", "/..%2fserver%2findex.js"]) { const r = await call("GET", p); assert.ok(r.s === 403 || r.s === 404, p + " -> " + r.s); assert.ok(!/createApp/.test(r.text)); } });
   await t("register sanitises names", async () => { const a = await reg("<script>alert(1)</script>"); assert.strictEqual(a.s, 201); assert.ok(!/[<>()]/.test(a.name)); const b = await reg("   "); assert.strictEqual(b.name, "Contestant"); const c = await reg("x".repeat(80)); assert.strictEqual(c.name.length, 18); });

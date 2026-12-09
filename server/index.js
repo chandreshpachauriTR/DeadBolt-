@@ -44,13 +44,23 @@ function createApp(env, store) {
     const a = Buffer.from(sha(m[2])), b = Buffer.from(p.secretHash);
     return a.length === b.length && crypto.timingSafeEqual(a, b) ? p : null;
   }
+  let healthCache = null;
+  async function health() {
+    if (healthCache && healthCache.t > Date.now()) return healthCache.h;
+    const h = await store.health().catch((e) => ({ ok: false, error: e && e.name || "Error" }));
+    healthCache = { t: Date.now() + (h.ok ? 30000 : 5000), h }; return h;
+  }
   async function board(ep) {
     const c = boardCache.get(ep); if (c && c.t > Date.now()) return c.rows;
     const rows = await store.topScores(ep, 100); boardCache.set(ep, { t: Date.now() + BOARDS_CACHE_MS, rows }); return rows;
   }
 
   const routes = {
-    "GET /api/status": async () => [200, { ok: true, store: store.kind, durable: store.durable, episodes: Object.keys(scenes) }],
+    /* durable is only true when the storage was actually reachable a moment ago, not merely configured */
+    "GET /api/status": async () => {
+      const h = await health();
+      return [200, { ok: h.ok, store: store.kind, durable: store.durable && h.ok, storageError: h.ok ? undefined : h.error, episodes: Object.keys(scenes) }];
+    },
 
     "POST /api/register": async (req, res, ip) => {
       if (limited("reg:" + ip, parseInt(env.REG_LIMIT, 10) || 10, 3600000)) return [429, { error: "too many new players from this network, try later" }];
@@ -145,6 +155,7 @@ if (require.main === module) {
   const port = parseInt(process.env.PORT, 10) || 8080;
   http.createServer(createApp(process.env, store)).listen(port, () => {
     console.log("Deadbolt listening on :" + port + " (store: " + store.kind + (store.durable ? "" : ", NOT durable: set TABLE_NAME for DynamoDB") + ")");
+    store.health().then((h) => console.log(h.ok ? "storage check: ok" : "storage check FAILED: " + h.error + " (see README, AWS setup)"));
   });
 }
 module.exports = { createApp };

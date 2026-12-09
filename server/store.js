@@ -15,6 +15,7 @@ class FileStore {
   }
   _atomic(file, obj) { const t = file + "." + process.pid + ".tmp"; fs.writeFileSync(t, JSON.stringify(obj)); fs.renameSync(t, file); }
   _pf(id) { return path.join(this.dir, "players", id + ".json"); }
+  async health() { try { fs.accessSync(this.dir, fs.constants.W_OK); return { ok: true }; } catch (e) { return { ok: false, error: "DataDirNotWritable" }; } }
   async getPlayer(id) { try { return JSON.parse(fs.readFileSync(this._pf(id), "utf8")); } catch (e) { return null; } }
   async createPlayer(p) { this._atomic(this._pf(p.id), p); }
   async saveProgress(id, expectedRev, patch) {                    // single-threaded Node: read-modify-write is atomic here
@@ -39,6 +40,8 @@ class DynamoStore {
     this.lib = lib;
     this.db = lib.DynamoDBDocumentClient.from(new DynamoDBClient({ region }), { marshallOptions: { removeUndefinedValues: true } });
   }
+  /* a read of a key that never exists: proves the table is there and the role may call GetItem, without writing anything */
+  async health() { try { await this._send("GetCommand", { Key: { PK: "HEALTH", SK: "PROBE" } }); return { ok: true }; } catch (e) { return { ok: false, error: e && e.name || "Error" }; } }
   async _send(cls, input) { return this.db.send(new this.lib[cls](Object.assign({ TableName: this.table }, input))); }
   async getPlayer(id) { const r = await this._send("GetCommand", { Key: { PK: "P#" + id, SK: "META" } }); return r.Item ? strip(r.Item) : null; }
   async createPlayer(p) { await this._send("PutCommand", { Item: Object.assign({ PK: "P#" + p.id, SK: "META" }, p), ConditionExpression: "attribute_not_exists(PK)" }); }
