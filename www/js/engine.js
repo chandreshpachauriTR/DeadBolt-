@@ -593,11 +593,13 @@ function settle(outcome) {
     if (win && md.rank >= 2) { bolts += S.contract.stake * 3; lines.push({ icon: "🎲", text: "Double or Nothing paid off", v: "+" + S.contract.stake * 3 }); }
     else lines.push({ icon: "🎲", text: "Double or Nothing: stake lost", v: "−" + S.contract.stake });
   }
+  var daily = null, tp = DB.puzzle.today();
+  if (win && sc.id === tp.ep) { daily = DB.meta.recordPuzzle(tp.date, { prize: prize, medal: medal, used: elapsed(), ep: sc.id }); daily.number = tp.number; }
   m.bolts += bolts; m.crates += crates;
   var ups = DB.meta.addFame(fame);
   DB.meta.commit();
   return { outcome: outcome, medal: medal, prize: prize, bolts: bolts, fame: fame, crates: crates, ups: ups, lines: lines, firstClear: firstClear,
-    used: elapsed(), zero: zero, hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
+    used: elapsed(), zero: zero, daily: daily, potLeft: pot(), hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
     maxHeat: S.maxHeat, golden: S.goldenNow.length, assisted: S.assisted, left: S.sc.rounds.length - cleared(), sc: sc, offers: S.offers };
 }
 

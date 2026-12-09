@@ -1,0 +1,5 @@
+{
+  "launch": "2026-12-01",
+  "order": ["study", "cafe", "garden", "library"],
+  "overrides": {}
+}

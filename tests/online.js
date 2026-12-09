@@ -19,7 +19,7 @@ const until = async (page, fn, arg, ms = 8000) => { await page.waitForFunction(f
   console.log("online end-to-end");
 
   const A = await mk();
-  await A.page.goto(base + "/?debug=1");
+  await A.page.goto(base + "/?debug=1&puzzle=study");
   await t("signs up and syncs on first load (CSP and service worker clean)", async () => {
     await until(A.page, () => window.DBG && DBG.online.status() === "synced");
     assert.ok(await A.page.evaluate(() => DBG.online.hasAccount()));
@@ -33,12 +33,20 @@ const until = async (page, fn, arg, ms = 8000) => { await page.waitForFunction(f
   });
   await t("a real escape lands on the leaderboard with a rank", async () => {
     const code = await new Promise((resolve, reject) => {
-      const p = spawn("node", [path.join(__dirname, "playthrough.js")], { env: Object.assign({}, process.env, { GAME_URL: base + "/?debug=1", ONLY: "study", SLOW: "200" }) });
+      const p = spawn("node", [path.join(__dirname, "playthrough.js")], { env: Object.assign({}, process.env, { GAME_URL: base + "/?debug=1&puzzle=study", ONLY: "study", SLOW: "200" }) });
       let out = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); p.on("close", (c) => (c === 0 ? resolve(out) : reject(new Error(out))));
     });
     assert.match(code, /study ok/);
     const lb = await (await fetch(base + "/api/leaderboard?ep=study")).json();
     assert.strictEqual(lb.rows.length, 1); assert.ok(lb.rows[0].value > 1000); assert.strictEqual(lb.rows[0].rank, 1);
+  });
+  await t("the Today tab shows the daily board and the all-time tab shows the same escape", async () => {
+    const d = new Date().toLocaleDateString("sv");
+    const daily = await (await fetch(base + "/api/leaderboard?ep=study&date=" + d)).json();
+    assert.strictEqual(daily.rows.length, 1, "the real escape reached today's board");
+    await A.page.evaluate(() => DBG.ui.showBoard("today", false));
+    await until(A.page, () => document.querySelector("#bdList .lb li"));
+    assert.match(await A.page.textContent("#board"), /Puzzle #\d+ · The Locked Study/);
   });
   await t("leaderboard screen shows the entry and hides the player code until asked", async () => {
     await A.page.evaluate(() => DBG.ui.showBoard("study", false));

@@ -61,7 +61,55 @@ DB.MEDALS = {
 /* Demo mode: every episode is open from the start. Add ?locked=1 to the URL (or set this to false) to bring back
  * the "escape one to unlock the next" progression. */
 DB.UNLOCK_ALL = !/[?&]locked=1/.test(location.search);
-DB.POT_START = 50000;                  // every episode starts with the same pot; it drains the longer you take
+DB.POT_START = 50000;
+
+/* ---------- the daily schedule: pure date arithmetic, so it works offline and needs no server ----------
+ * www/schedule.json can set the launch date, the order of the sets and per-date overrides; the defaults below
+ * are used if it cannot be fetched. */
+DB.schedule = { launch: "2026-12-01", order: null, overrides: {} };
+DB.puzzle = {
+  utc: function (d) { var p = d.split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]); },
+  addDays: function (d, n) { var t = new Date(DB.puzzle.utc(d) + n * 86400000); return t.getUTCFullYear() + "-" + ("0" + (t.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + t.getUTCDate()).slice(-2); },
+  number: function (d) { return Math.max(1, Math.round((DB.puzzle.utc(d) - DB.puzzle.utc(DB.schedule.launch)) / 86400000) + 1); },
+  pick: function (d) {
+    var n = DB.puzzle.number(d), order = DB.schedule.order || DB.scenes.map(function (s) { return s.id; });
+    var ep = DB.schedule.overrides[d] || order[(n - 1) % order.length];
+    return { date: d, number: n, ep: ep };
+  },
+  today: function () {
+    var t = DB.puzzle.pick(DB.meta.today()), m = /[?&]puzzle=(\w+)/.exec(location.search);
+    if (m && /[?&]debug=1/.test(location.search) && DB.sceneById(m[1])) t.ep = m[1];         // test hook
+    return t;
+  },
+  msToNext: function () { var n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return t - n; },
+  load: function (done) {                                          // optional: pick up the latest schedule.json
+    try {
+      var cached = JSON.parse(localStorage.getItem("deadbolt-schedule") || "null"); if (cached) DB.puzzle.apply(cached);
+    } catch (e) { /* private mode */ }
+    if (typeof fetch !== "function" || !/^https?:$/.test(location.protocol)) { if (done) done(false); return; }
+    fetch("schedule.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && j.launch) { DB.puzzle.apply(j); try { localStorage.setItem("deadbolt-schedule", JSON.stringify(j)); } catch (e) { /* ignore */ } }
+      if (done) done(!!j);
+    }, function () { if (done) done(false); });
+  },
+  apply: function (j) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(j.launch)) DB.schedule.launch = j.launch;
+    if (Array.isArray(j.order) && j.order.length) DB.schedule.order = j.order.filter(function (id) { return DB.sceneById(id); });
+    if (j.overrides && typeof j.overrides === "object") DB.schedule.overrides = j.overrides;
+  },
+  /* the text players paste into chats: no name, no personal details */
+  shareText: function (res) {
+    var md = DB.MEDALS[res.medal], cells = 10, fill = Math.round(Math.max(0, Math.min(1, res.potLeft / DB.POT_START)) * cells);
+    var col = res.medal === "gold" || res.medal === "platinum" ? "🟩" : res.medal === "silver" ? "🟨" : res.medal === "bronze" ? "🟧" : "⬛";
+    var bar = new Array(fill + 1).join(col) + new Array(cells - fill + 1).join("⬜");
+    var head = res.daily ? "Deadbolt #" + res.daily.number + " · " + res.sc.title : "Deadbolt · " + res.sc.title + " (practice)";
+    var lines = [head, (res.medal !== "none" ? md.icon + " " + md.name + " · " : "") + DB.money(res.prize) + " · ⏱ " + DB.fmt(res.used), bar,
+      "💡 " + res.hints + " hint" + (res.hints === 1 ? "" : "s") + " · ❌ " + res.wrong + " miss" + (res.wrong === 1 ? "" : "es") + (res.maxHeat ? " · 🔥 ×" + DB.HEAT[res.maxHeat] : "")];
+    if (res.daily && res.daily.streak > 1) lines.push("🔥 " + res.daily.streak + "-day streak");
+    if (/^https?:$/.test(location.protocol)) lines.push(location.origin + location.pathname.replace(/index\.html$/, ""));
+    return lines.join("\n");
+  }
+};                  // every episode starts with the same pot; it drains the longer you take
 DB.COSTS = { crate: 400, streakSave: 250, collectBolt: 25, replayBonusFame: 0 };
 
 DB.DAILY = [
@@ -87,6 +135,7 @@ function defaults() {
     boosters: { eagle: 1, net: 1, minute: 0, whisper: 0, ticket: 0 },
     props: {}, golden: {}, eps: {},
     daily: { last: null, streak: 0 }, spotlightDone: null,
+    puzzle: { streak: 0, best: 0, last: null, solved: {} },
     stats: { runs: 0, escapes: 0, banked: 0 }
   };
 }
@@ -209,17 +258,28 @@ DB.meta = {
   },
 
   /* ---------- Spotlight: today's featured episode pays double Bolts once a day ---------- */
-  spotlightId: function () {
-    var open = DB.scenes.filter(function (s) { return DB.meta.unlocked(s); });
-    var t = DB.meta.today(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-    return open[h % open.length].id;
-  },
+  spotlightId: function () { return DB.puzzle.today().ep; },          // today's daily puzzle is always the spotlight
   spotlightAvailable: function (sceneId) { return DB.meta.spotlightId() === sceneId && data.spotlightDone !== DB.meta.today(); },
 
   unlocked: function (scene) {
     if (DB.UNLOCK_ALL || scene.num === 1) return true;
     var prev = DB.scenes.filter(function (s) { return s.num === scene.num - 1; })[0];
     return !!(prev && data.eps[prev.id] && data.eps[prev.id].escapes > 0) || (/[?&]debug=1/.test(location.search) && /[?&]unlock=1/.test(location.search));
+  },
+  /* ---------- the daily puzzle: one set per day, streak for finishing it ---------- */
+  puzzleSolved: function (date) { return data.puzzle.solved[date || DB.meta.today()] || null; },
+  puzzleStreak: function () {                                     // a streak only counts while it is still alive
+    var p = data.puzzle, t = DB.meta.today();
+    return (p.last === t || p.last === DB.puzzle.addDays(t, -1)) ? p.streak : 0;
+  },
+  recordPuzzle: function (date, r) {
+    var p = data.puzzle, first = !p.solved[date];
+    if (first) { p.streak = (p.last === DB.puzzle.addDays(date, -1)) ? p.streak + 1 : 1; p.best = Math.max(p.best, p.streak); if (!p.last || date > p.last) p.last = date; }
+    var cur = p.solved[date];
+    if (!cur || r.prize > cur.prize) p.solved[date] = { prize: r.prize, medal: r.medal, used: r.used, ep: r.ep };
+    Object.keys(p.solved).sort().slice(0, -60).forEach(function (k) { delete p.solved[k]; });   // keep two months
+    DB.meta.commit();
+    return { first: first, streak: p.streak, best: p.best, date: date };
   },
   ep: function (id) { if (!data.eps[id]) data.eps[id] = { escapes: 0, plays: 0, best: 0, medal: "none", fastest: 0 }; return data.eps[id]; }
 };

@@ -29,12 +29,47 @@ function diffChip(sc) { var d = DIFF[sc.stars] || DIFF[1]; return "<span class=\
 function thumbImg(sc) { return "<img src=\"img/thumb-" + sc.id + ".jpg\" alt=\"\" width=\"720\" height=\"300\" decoding=\"async\">"; }
 function boltsPill() { return "<div class=\"wallet\" aria-label=\"Bolts\">🔩 <span>" + DB.meta.get().bolts.toLocaleString("en-US") + "</span></div>"; }
 
+/* ============================ TODAY'S PUZZLE ============================ */
+function nextInText() {
+  var s = Math.max(0, Math.floor(DB.puzzle.msToNext() / 1000)), p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return "New puzzle in " + p(Math.floor(s / 3600)) + ":" + p(Math.floor(s / 60) % 60) + ":" + p(s % 60);
+}
+function resultLine(r) {
+  var md = DB.MEDALS[r.medal];
+  return "✅ Solved · " + (r.medal !== "none" ? md.icon + " " + md.name + " · " : "") + money(r.prize) + " · ⏱ " + fmt(r.used);
+}
+var lobbyDate = null;
+function todayCard() {
+  var tp = DB.puzzle.today(), sc = DB.sceneById(tp.ep), solved = DB.meta.puzzleSolved(tp.date), st = DB.meta.puzzleStreak(), best = DB.meta.get().puzzle.best;
+  lobbyDate = tp.date;
+  return "<article class=\"lcard today\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">PUZZLE #" + tp.number + "</span><span class=\"tbadge\">TODAY</span>" +
+    (DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">🔦 2× BOLTS ON YOUR FIRST CLEAR</span>" : "") + "</div>" +
+    "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
+    "<div class=\"streakrow\"><span class=\"flame" + (st ? " on" : "") + "\">🔥 " + st + "-day streak</span><span>Best " + best + "</span><span id=\"nextIn\">" + nextInText() + "</span></div>" +
+    (solved ? "<p class=\"solved\">" + resultLine(solved) + "</p>" : "<p>" + esc(sc.blurb) + "</p>") +
+    "<div class=\"meta\"><span>💰 " + money(DB.POT_START) + " pot</span><span>🔑 " + sc.rounds.length + " rounds</span><span>⏱ Empties in " + fmt(sc.drainSecs) + "</span></div>" +
+    "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (solved ? "Play again for a better score" : "Play today's puzzle") + "</button></div></article>";
+}
+setInterval(function () {
+  var n = $("#nextIn"); if (!n || $("#lobby").hidden) return;
+  if (DB.meta.today() !== lobbyDate) { showLobby(); return; }       // it is a new day: swap in the new puzzle
+  n.textContent = nextInText();
+}, 1000);
+
+function shareResult(res) {
+  var text = DB.puzzle.shareText(res), pre = "<pre class=\"sharepre\"></pre>";
+  function show(title, lead) { uiModal(title, "<p>" + lead + "</p>" + pre, [{ label: "Done", primary: true }]); $(".sharepre", $("#umb")).textContent = text; }
+  if (navigator.share) { navigator.share({ text: text }).catch(function () { /* cancelled */ }); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { show("Copied!", "Paste it into any chat."); }, function () { show("Copy your result", "Select and copy this."); });
+  else show("Copy your result", "Select and copy this.");
+}
+
 /* ============================ LOBBY ============================ */
 function showLobby() {
   var m = DB.meta.get(), li = DB.meta.levelInfo(), d = DB.meta.dailyStatus(), spot = DB.meta.spotlightId();
   $("#phone").removeAttribute("data-lvl");
   var h = "<div class=\"page-in\">" +
-    "<div class=\"topbar\"><div class=\"hero\"><h1 class=\"logo\">DEADBOLT</h1><p>Pick a level. Each room is harder, with a shorter timer and a bigger pot.</p></div><span class=\"grow\"></span>" + boltsPill() + "</div>";
+    "<div class=\"topbar\"><div class=\"hero\"><h1 class=\"logo\">DEADBOLT</h1><p>A new escape-room puzzle every day. Finish it before the pot melts.</p></div><span class=\"grow\"></span>" + boltsPill() + "</div>";
 
   /* profile + fame */
   h += "<div class=\"card profile\"><div class=\"row\"><div class=\"avatar\">" + esc((m.name || "C").charAt(0).toUpperCase()) + "</div>" +
@@ -45,19 +80,20 @@ function showLobby() {
   /* daily green room: the streak hook */
   h += dailyCard(d);
 
-  /* episodes */
-  h += "<h3 style=\"margin:18px 2px 10px;font-weight:500\">Season 1</h3>";
-  DB.scenes.forEach(function (sc) {
+  /* today's puzzle, then the archive */
+  h += todayCard();
+  var tpEp = DB.puzzle.today().ep;
+  h += "<h3 style=\"margin:18px 2px 2px;font-weight:500\">Archive</h3><p class=\"empty\" style=\"margin:0 2px 10px\">Practice any earlier puzzle. Only today's puzzle counts for your daily streak.</p>";
+  DB.scenes.filter(function (sc) { return sc.id !== tpEp; }).forEach(function (sc) {
     var ep = DB.meta.ep(sc.id), open = DB.meta.unlocked(sc), gn = DB.meta.goldenCount(sc.id), md = DB.MEDALS[ep.medal];
     h += "<article class=\"lcard" + (open ? "" : " locked") + "\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span>" +
-      (open ? "" : "<span class=\"lock\" aria-hidden=\"true\">🔒</span>") +
-      (open && spot === sc.id && DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">🔦 SPOTLIGHT · 2× BOLTS TODAY</span>" : "") + "</div>" +
+      (open ? "" : "<span class=\"lock\" aria-hidden=\"true\">🔒</span>") + "</div>" +
       "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
       "<p>" + esc(sc.blurb) + "</p>" +
       "<div class=\"meta\"><span>💰 " + money(DB.POT_START) + " pot</span><span>🔑 " + sc.rounds.length + " rounds</span><span>⏱ Empties in " + fmt(sc.drainSecs) + "</span>" +
       "<span>🔩 " + gn + "/" + sc.secrets.length + " Golden Bolts</span>" +
       (ep.escapes ? "<span>" + md.icon + " " + md.name + "</span><span>Best " + money(ep.best) + "</span>" : "") + "</div>" +
-      (open ? "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (ep.escapes ? "Play again" : ep.plays ? "Try again" : "Enter the set") + "</button>"
+      (open ? "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (ep.escapes ? "Play again" : ep.plays ? "Try again" : "Play") + "</button>"
             : "<div class=\"lockmsg\">🔒 Escape episode " + (sc.num - 1) + " to unlock</div>") +
       "</div></article>";
   });
@@ -330,7 +366,9 @@ function showEnd(res) {
   else if (win) hook = "💎 <b>Platinum!</b> A perfect run. The next set is waiting.";
   else if (bank) hook = "📞 The Banker thanks you. Banked runs earn no crates and unlock nothing. Escaping would have paid more. Go finish the job.";
   else hook = "😬 " + (res.left <= 2 ? "So close! Only <b>" + res.left + " round" + (res.left === 1 ? "" : "s") + "</b> stood between you and the prize." : "You cleared " + res.cleared + " of " + res.total + " rounds.") + " Your Golden Bolts and props are still yours. Rematch?";
+  if (win && res.daily) h += "<div class=\"dailybox\">📅 <b>Daily puzzle #" + res.daily.number + "</b> · 🔥 " + res.daily.streak + "-day streak" + (res.daily.first ? "" : " <small>(already counted today)</small>") + "</div>";
   h += "<div class=\"hookbox\" style=\"text-align:left\">" + hook + "</div>";
+  if (win) h += "<button class=\"btn wide\" id=\"enShare\" style=\"margin-bottom:8px\">📤 Share result</button>";
   if (win && !res.zero && DB.online && DB.online.enabled) h += "<p class=\"rankline\" id=\"rankLine\">" + (res.rank ? "🌍 Global rank <b>#" + res.rank + "</b> on " + esc(sc.title) : "🌍 Sending your time to the leaderboard…") + "</p>";
   if (m.crates > 0) h += "<button class=\"btn primary wide pulse\" id=\"enCrate\">📦 Open crate" + (m.crates > 1 ? "s (" + m.crates + ")" : "") + "</button>";
   h += "<div class=\"mbtns\" style=\"justify-content:center\">" +
@@ -344,6 +382,7 @@ function showEnd(res) {
       if (l) l.innerHTML = r && r.rank ? "🌍 Global rank <b>#" + r.rank + "</b> on " + esc(sc.title) : "🌍 Offline: this run isn't on the leaderboard.";
     });
   }
+  var sh = $("#enShare"); if (sh) sh.addEventListener("click", function () { shareResult(res); });
   var c = $("#enCrate"); if (c) c.addEventListener("click", function () { showCrates(function () { showEnd(res); }); });
   var n = $("#enNext"); if (n) n.addEventListener("click", function () { showContract(next.id); });
   $("#enAgain").addEventListener("click", function () { showContract(sc.id); });
@@ -356,12 +395,14 @@ function cloudText() { var s = DB.online ? DB.online.status() : "offline"; retur
 
 var boardEp = null, HIDDEN = "••••••••••••••••••••";
 function showBoard(ep, focusAccount) {
-  boardEp = ep || boardEp || DB.scenes[0].id;
+  boardEp = ep || boardEp || "today";
   var el = $("#board"), on = !!(DB.online && DB.online.enabled);
   var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"bdBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-weight:500\">Leaderboards</h2></div>";
-  h += "<div class=\"tabs\" role=\"tablist\">" + DB.scenes.map(function (s) {
+  var tp = DB.puzzle.today();
+  h += "<div class=\"tabs\" role=\"tablist\"><button role=\"tab\" class=\"tab" + (boardEp === "today" ? " on" : "") + "\" data-ep=\"today\" aria-selected=\"" + (boardEp === "today") + "\" aria-label=\"Today's puzzle\">📅 Today</button>" + DB.scenes.map(function (s) {
     return "<button role=\"tab\" class=\"tab" + (s.id === boardEp ? " on" : "") + "\" data-ep=\"" + s.id + "\" aria-selected=\"" + (s.id === boardEp) + "\" aria-label=\"" + esc(s.title) + "\">" + s.emoji + " " + s.num + "</button>";
   }).join("") + "</div>";
+  h += "<p class=\"empty\" style=\"margin:0 2px 8px\">" + (boardEp === "today" ? "Puzzle #" + tp.number + " · " + esc(DB.sceneById(tp.ep).title) + " · resets at midnight" : esc(DB.sceneById(boardEp).title) + " · all-time best") + "</p>";
   h += "<div class=\"card\" id=\"bdList\"><p class=\"empty\">" + (on ? "Loading…" : "Leaderboards need a connection to the Deadbolt server. You're playing offline on this device.") + "</p></div>";
   h += "<div class=\"card\" id=\"bdAcct\"><h3>☁️ Your player account</h3><p class=\"small\">Status: <b>" + cloudText() + "</b>. " + (on ? "Your progress and best escapes are saved to an anonymous player account automatically." : "") + "</p>";
   if (on && DB.online.hasAccount()) {
@@ -377,8 +418,9 @@ function showBoard(ep, focusAccount) {
   $$(".tab", el).forEach(function (b) { b.addEventListener("click", function () { showBoard(b.getAttribute("data-ep"), false); }); });
   if (!on) return;
 
-  DB.online.leaderboard(boardEp).then(function (r) {
-    var box = $("#bdList"); if (!box || boardEp !== r.ep) return;
+  var want = boardEp;
+  DB.online.leaderboard(want === "today" ? tp.ep : want, want === "today" ? tp.date : null).then(function (r) {
+    var box = $("#bdList"); if (!box || boardEp !== want) return;
     if (!r.rows.length) { box.innerHTML = "<p class=\"empty\">No escapes yet. Be the first on the board!</p>"; return; }
     box.innerHTML = "<ol class=\"lb\">" + r.rows.map(function (x) {
       return "<li class=\"" + (x.me ? "me" : "") + "\"><span class=\"rk\">" + (x.rank <= 3 ? ["🥇", "🥈", "🥉"][x.rank - 1] : x.rank) + "</span><span class=\"nm\">" + esc(x.name) + (x.me ? " (you)" : "") + "</span>" +

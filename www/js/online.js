@@ -85,10 +85,12 @@ DB.online = {
   submitRun: function (res) {
     if (!enabled || !acct || res.outcome !== "win") return Promise.resolve(null);
     return flush().then(function () {
-      return api("POST", "/api/runs", { ep: res.sc.id, prize: res.prize, medal: res.medal, used: res.used, hints: res.hints, wrong: res.wrong }, true);
+      var body = { ep: res.sc.id, prize: res.prize, medal: res.medal, used: res.used, hints: res.hints, wrong: res.wrong };
+      if (res.daily) body.date = res.daily.date;                      // also counts on that day's board
+      return api("POST", "/api/runs", body, true);
     }).then(function (r) { return r.status === 200 ? r : null; }, function () { return null; });
   },
-  leaderboard: function (ep) { return api("GET", "/api/leaderboard?ep=" + encodeURIComponent(ep) + "&limit=25", null, true).then(function (r) { if (r.status !== 200) throw new Error("board " + r.status); return r; }); },
+  leaderboard: function (ep, date) { return api("GET", "/api/leaderboard?ep=" + encodeURIComponent(ep) + (date ? "&date=" + encodeURIComponent(date) : "") + "&limit=25", null, true).then(function (r) { if (r.status !== 200) throw new Error("board " + r.status); return r; }); },
   code: function () { return acct ? token() : null; },
   /* move this device onto an existing player: the server's save replaces the local one */
   restore: function (code) {
