@@ -29,7 +29,7 @@ class FileStore {
     if (!cur || e.value > cur.value) b[e.playerId] = e; else if (cur.name !== e.name) cur.name = e.name;
     this._atomic(this.boardsFile, this.boards);
   }
-  async topScores(board, n) { return Object.values(this.boards[board] || {}).sort((a, b) => b.value - a.value || a.at - b.at).slice(0, n); }
+  async topScores(board, n) { return Object.values(this.boards[board] || {}).sort((a, b) => b.value - a.value || (a.used || 0) - (b.used || 0) || a.at - b.at).slice(0, n); }
 }
 
 class DynamoStore {
@@ -72,7 +72,7 @@ class DynamoStore {
       const r = await this._send("QueryCommand", { KeyConditionExpression: "PK = :p", ExpressionAttributeValues: { ":p": "B#" + board }, ExclusiveStartKey: key });
       items.push(...r.Items.map(strip)); key = r.LastEvaluatedKey;
     } while (key && items.length < 20000);
-    return items.sort((a, b) => b.value - a.value || a.at - b.at).slice(0, n);
+    return items.sort((a, b) => b.value - a.value || (a.used || 0) - (b.used || 0) || a.at - b.at).slice(0, n);
   }
 }
 function strip(i) { const o = Object.assign({}, i); delete o.PK; delete o.SK; return o; }

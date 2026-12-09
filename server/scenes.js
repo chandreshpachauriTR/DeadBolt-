@@ -12,7 +12,7 @@ function loadScenes(wwwDir) {
     vm.runInContext(fs.readFileSync(path.join(wwwDir, "js", "scenes", f + ".js"), "utf8"), ctx, { filename: f + ".js" });
   }
   const out = {};
-  for (const s of DB.scenes) out[s.id] = { id: s.id, num: s.num, title: s.title, time: s.time, rate: s.rate, rounds: s.rounds.length, roundBonus: s.roundBonus, escapeBonus: s.escapeBonus };
+  for (const s of DB.scenes) out[s.id] = { id: s.id, num: s.num, title: s.title, drainSecs: s.drainSecs, rounds: s.rounds.length };
   return out;
 }
 module.exports = { loadScenes };

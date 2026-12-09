@@ -3,18 +3,17 @@
 "use strict";
 const MEDALS = ["none", "bronze", "silver", "gold", "platinum"];
 
-function maxPrize(sc) {
-  const mult = 1.5 * 1.5;                                   // High Roller x Golden Ticket
-  const clock = sc.time + 60 + 30 + 90;                     // Chronos + props perk + Commercial Break
-  return Math.ceil((clock * sc.rate + sc.rounds * sc.roundBonus * 3) * mult + sc.escapeBonus * mult);
-}
+/* Every episode starts with a $50,000 pot that only ever shrinks. The best case multiplies it by the
+ * High Roller deal (x1.5) and a Golden Ticket (x1.5). */
+const POT_START = 50000, MAX_SECONDS = 6 * 3600;
+function maxPrize() { return Math.ceil(POT_START * 1.5 * 1.5); }
 
 function checkRun(scenes, r) {
   const sc = scenes[r && r.ep];
   if (!sc) return "unknown episode";
   const ok = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  if (!ok(r.prize, 1, maxPrize(sc))) return "prize out of range";
-  if (!ok(r.used, sc.rounds * 8, sc.time + 200)) return "time out of range";
+  if (!ok(r.prize, 1, maxPrize())) return "prize out of range";
+  if (!ok(r.used, sc.rounds * 8, MAX_SECONDS)) return "time out of range";
   if (!ok(r.hints, 0, sc.rounds * 6) || !ok(r.wrong, 0, 500)) return "counters out of range";
   if (!MEDALS.includes(r.medal) || r.medal === "none") return "bad medal";
   if (r.medal === "platinum" && (r.hints || r.wrong)) return "platinum cannot have hints or misses";

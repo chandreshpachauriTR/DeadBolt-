@@ -50,8 +50,8 @@ button:disabled{cursor:default}
 .clockbox{border:5px dotted var(--bulb);border-radius:16px;padding:0 10px;background:var(--panel);animation:flicker 1.4s steps(2) infinite;margin-right:2px}
 @keyframes flicker{50%{border-color:color-mix(in srgb,var(--bulb) 45%,transparent)}}
 #timer{font-family:Bungee,sans-serif;font-size:24px;line-height:1.35;font-variant-numeric:tabular-nums}
-.clockbox.low #timer{color:var(--bad)}
-.clockbox.low{animation-duration:.5s}
+.clockbox.frozen{border-color:#4fc3f7;animation:none}
+#pot.empty{color:var(--bad)}
 .iconbtn{width:40px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:20px;flex:none}
 .iconbtn:hover,.iconbtn:active{background:var(--panel2)}
 .potbar{display:flex;align-items:center;gap:12px;margin:0 12px;padding:8px 14px;background:var(--panel);border-radius:16px}
@@ -402,7 +402,7 @@ input[type=text]{width:100%;font:inherit;font-size:17px;padding:12px 16px;border
 .lcard.locked .thumb img{filter:grayscale(.85) brightness(.55)}
 .thumb{position:relative;background:#1c1c2a;line-height:0;height:150px;overflow:hidden}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 40%;pointer-events:none}
-.thumb .badge,.thumb .spot{line-height:1.5}
+.thumb .badge,.thumb .spot{line-height:1.5;white-space:nowrap}
 .thumb .badge{position:absolute;left:12px;top:12px;font-family:Bungee,sans-serif;font-size:12px;color:#fff;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:10px}
 .thumb .lock{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;line-height:1}
 .thumb .spot{position:absolute;right:10px;bottom:10px}

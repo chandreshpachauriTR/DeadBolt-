@@ -18,7 +18,7 @@ DB.sceneById = function (id) { return DB.scenes.filter(function (s) { return s.i
 DB.BOOSTERS = {
   eagle:   { name: "Eagle Eye",     icon: "👁️", rarity: "uncommon", desc: "Everything you can tap pulses for 8 seconds." },
   net:     { name: "Safety Net",    icon: "🕸️", rarity: "uncommon", desc: "Your next wrong guess is free and keeps your Heat." },
-  minute:  { name: "Spare Minute",  icon: "⏱️", rarity: "rare",     desc: "Adds 60 seconds to the clock." },
+  minute:  { name: "Time Freeze",   icon: "🧊", rarity: "rare",     desc: "Stops the pot draining for 60 seconds." },
   whisper: { name: "Host's Whisper", icon: "📣", rarity: "rare",    desc: "A hint with no time lost and no pot lost." },
   ticket:  { name: "Golden Ticket", icon: "🎟️", rarity: "epic",     desc: "Switch it on at the contract screen: tonight's payout is ×1.5." }
 };
@@ -58,6 +58,7 @@ DB.MEDALS = {
   platinum: { name: "Platinum Bolt", icon: "💎", rank: 4, bolts: 200, fame: 100 }
 };
 
+DB.POT_START = 50000;                  // every episode starts with the same pot; it drains the longer you take
 DB.COSTS = { crate: 400, streakSave: 250, collectBolt: 25, replayBonusFame: 0 };
 
 DB.DAILY = [
@@ -132,8 +133,8 @@ DB.meta = {
   useBooster: function (id) { if ((data.boosters[id] || 0) < 1) return false; data.boosters[id]--; DB.meta.commit(); return true; },
 
   propCount: function () { return Object.keys(data.props).length; },
-  /* collecting props pays off: +10s on every clock per 4 props owned (max +30s) */
-  propTime: function () { return Math.min(3, Math.floor(DB.meta.propCount() / 4)) * 10; },
+  /* collecting props pays off: the pot drains 3% slower per 4 props owned (max 9%) */
+  propSlow: function () { return Math.min(3, Math.floor(DB.meta.propCount() / 4)) * 0.03; },
 
   goldenCount: function (sceneId) {
     var n = 0; for (var k in data.golden) { if (!sceneId || k.indexOf(sceneId + ":") === 0) n++; } return n;

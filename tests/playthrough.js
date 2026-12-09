@@ -130,7 +130,7 @@ const SCENES = {
       await page.evaluate(() => document.querySelector("#cineBtn").click());
       await sleep(200);
       /* SLOW=<seconds> burns that much of the clock first, so the bot's run looks humanly possible to the server's checks */
-      if (process.env.SLOW) await page.evaluate((ms) => { const S = DBG.engine.state(); S.msLeft -= ms; S.playMs += ms; }, Number(process.env.SLOW) * 1000);
+      if (process.env.SLOW) await page.evaluate((ms) => { const S = DBG.engine.state(); S.playMs += ms; S.drain += ms * DBG.engine._drainPerMs(); }, Number(process.env.SLOW) * 1000);
       await SCENES[id]();
       await sleep(1600);                                   // let the escape sequence play out
       const end = await page.evaluate(() => ({ visible: !document.querySelector("#end").hidden, text: document.querySelector("#end h2")?.textContent }));

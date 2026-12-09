@@ -7,23 +7,25 @@ var SLOTS = 6;
 
 /* Crowd Heat: the in-run streak multiplier */
 var HEAT = [1, 1.5, 2, 3];
+var HEAT_DRAIN = [1, 0.85, 0.7, 0.5];            // a hotter crowd slows the pot's drain
+var EP_REWARD = [1, 1.25, 1.5, 2];                // harder episodes pay more Bolts and Fame
 var HEAT_NAME = ["Cold crowd", "Warming up", "Hot crowd", "ON FIRE"];
-DB.HEAT = HEAT; DB.HEAT_NAME = HEAT_NAME;
+DB.HEAT = HEAT; DB.HEAT_DRAIN = HEAT_DRAIN; DB.HEAT_NAME = HEAT_NAME;
 
 /* Sponsor contracts: each one is a benefit with a catch */
 DB.CONTRACTS = [
-  { id: "standard", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", time: 0, mult: 1, noHints: false, stake: 0 },
-  { id: "chronos", icon: "⌚", name: "Chronos Watches", pro: "+60 seconds on the clock.", con: "Every payout is ×0.8.", time: 60, mult: 0.8, noHints: false, stake: 0 },
-  { id: "highroller", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", time: 0, mult: 1.5, noHints: true, stake: 0 },
-  { id: "double", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", time: 0, mult: 1, noHints: false, stake: 300 }
+  { id: "standard", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", slow: 0, mult: 1, noHints: false, stake: 0 },
+  { id: "chronos", icon: "⌚", name: "Chronos Watches", pro: "The pot drains 25% slower.", con: "Every payout is ×0.8.", slow: 0.25, mult: 0.8, noHints: false, stake: 0 },
+  { id: "highroller", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", slow: 0, mult: 1.5, noHints: true, stake: 0 },
+  { id: "double", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", slow: 0, mult: 1, noHints: false, stake: 300 }
 ];
 
 DB.LINES = {
   wrong: ["Buzzzz! Not that one, {n}. The pot just got lighter.", "The room says no. The pot says ouch."],
   hint: ["The producers are whispering in my earpiece. Here's a nudge.", "Fine, fine, a little help from the host. That costs you."],
   idle: ["Don't be shy, {n}, click something. Anything. The clock is ticking!", "Careful, the pot is draining while you stare at that wall."],
-  min5: ["Five minutes left, folks!"], min2: ["Two minutes. The pot is looking nervous."],
-  min1: ["One minute, {n}! Everybody's on the edge of their seat!"], s30: ["Thirty seconds!"],
+  potHalf: ["Half the pot is gone, {n}! The sponsors are sweating."], potQuarter: ["A quarter left, folks. Everybody's on the edge of their seat!"],
+  potTenth: ["The pot is nearly empty, {n}! Make every second count!"], potEmpty: ["The pot is empty! You can still escape, {n}, but it'll be for the glory, not the cash."],
   wrongTool: ["That doesn't seem to work there."],
   jam: ["The lock jammed! Security needs ten seconds to reset it."],
   win: ["{n} walks out with the pot in hand! Goodnight, everybody!"],
@@ -34,23 +36,21 @@ DB.LINES = {
 
 /* ---------- run state ---------- */
 function freshRun(sc, contract, ticket) {
-  var m = DB.meta.get(), extra = contract.time + DB.meta.propTime();
-  var total = sc.time * 1000 + extra * 1000;
+  var m = DB.meta.get();
   return {
     sc: sc, contract: contract, ticket: !!ticket, phase: "play", name: m.name || "Contestant",
-    totalMs: total, msLeft: total, last: Date.now(), playMs: 0, lastClear: 0, pause: 0,
+    last: Date.now(), playMs: 0, drain: 0, freezeMs: 0, slow: Math.min(0.5, contract.slow + DB.meta.propSlow()), lastClear: 0, pause: 0,
     hints: 0, free: 0, wrong: 0, hintLog: [], lastHost: "", held: null, inv: [], notes: [], f: {}, done: {}, seq: {}, hintLv: {},
-    heat: 0, maxHeat: 0, bonus: 0, fails: {}, jam: {}, net: false, assisted: false, boosts: [], usedBreak: false,
+    heat: 0, maxHeat: 0, fails: {}, jam: {}, net: false, assisted: false, boosts: [],
     goldenNow: [], lastAct: Date.now(), said: {}, codeHandler: null, lastFocus: null, queue: [], eagleUntil: 0,
     potMult: contract.mult * (ticket ? 1.5 : 1), noHints: contract.noHints, banked: 0, offers: 0
   };
 }
 function cleared() { return Object.keys(S.done).length; }
-function secs() { return Math.max(0, Math.ceil(S.msLeft / 1000)); }
-function pot() {
-  var sc = S.sc, raw = secs() * sc.rate + S.bonus - S.hints * sc.hintCost - S.wrong * sc.wrongCost;
-  return Math.max(0, Math.round(raw * S.potMult));
-}
+function elapsed() { return Math.floor(S.playMs / 1000); }
+/* The pot starts at $50,000 and drains with every second, hint and miss. It bottoms out at $0 but the run never ends on its own. */
+function pot() { return Math.max(0, Math.round(DB.POT_START - S.drain - S.hints * S.sc.hintCost - S.wrong * S.sc.wrongCost)); }
+function drainPerMs() { return DB.POT_START / (S.sc.drainSecs * 1000) * HEAT_DRAIN[S.heat] * (1 - S.slow); }
 function curRound() {
   var rs = S.sc.rounds, i, r;
   for (i = 0; i < rs.length; i++) { r = rs[i]; if (!S.done[r.id] && (r.needs || []).every(function (n) { return S.done[n]; })) return r; }
@@ -81,19 +81,19 @@ function toast(html, kind) {
 /* ---------- rendering ---------- */
 function renderHud() {
   if (!S) return;
-  var s = secs();
-  $("#timer").textContent = fmt(s);
-  $("#clockbox").classList.toggle("low", s <= 60 && S.phase === "play");
-  $("#pot").textContent = money(pot());
-  $("#potsub").textContent = S.hints + " hint" + (S.hints === 1 ? "" : "s") + ", " + S.wrong + " miss" + (S.wrong === 1 ? "" : "es");
+  var p = pot();
+  $("#timer").textContent = fmt(elapsed());
+  $("#clockbox").classList.toggle("frozen", S.freezeMs > 0);
+  $("#pot").textContent = money(p); $("#pot").classList.toggle("empty", p === 0);
+  $("#potsub").textContent = S.freezeMs > 0 ? "🧊 frozen for " + Math.ceil(S.freezeMs / 1000) + "s" : p === 0 ? "empty: finish for 0 points" : S.hints + " hint" + (S.hints === 1 ? "" : "s") + ", " + S.wrong + " miss" + (S.wrong === 1 ? "" : "es") + (S.potMult !== 1 ? " · payout ×" + S.potMult : "");
   $("#onair").classList.toggle("live", S.phase === "play");
   var pips = $$("#heat i"); pips.forEach(function (p, i) { p.classList.toggle("on", i < S.heat); });
   $("#heat").className = "heat h" + S.heat;
-  $("#heatLbl").textContent = HEAT_NAME[S.heat] + (S.heat ? " ×" + HEAT[S.heat] : "");
+  $("#heatLbl").textContent = HEAT_NAME[S.heat] + (S.heat ? " · drain −" + Math.round((1 - HEAT_DRAIN[S.heat]) * 100) + "%" : "");
   var nb = 0; for (var k in DB.meta.get().boosters) { if (k !== "ticket") nb += DB.meta.get().boosters[k]; }
   $("#bagCount").textContent = nb; $("#bagBtn").classList.toggle("empty", nb === 0);
   $("#hintBtn").classList.toggle("off", S.noHints);
-  $("#hintBtn").title = S.noHints ? "Hints are gagged by your sponsor" : "Hint: −" + S.sc.hintTime + " sec, −" + money(S.sc.hintCost * S.potMult);
+  $("#hintBtn").title = S.noHints ? "Hints are gagged by your sponsor" : "Hint: −" + money(S.sc.hintCost) + " from the pot";
 }
 function renderBulbs() {
   var b = $("#bulbs"); b.innerHTML = ""; var ul = $("#rounds"); ul.innerHTML = "";
@@ -217,14 +217,13 @@ function clearRound(id, key, silent) {
   if (since <= (r.par || 90)) S.heat = Math.min(3, S.heat + 1);
   else if (since > (r.par || 90) * 2.2) S.heat = Math.max(0, S.heat - 1);
   S.maxHeat = Math.max(S.maxHeat, S.heat);
-  var pay = Math.round(S.sc.roundBonus * HEAT[S.heat]); S.bonus += pay;
   cheer(key);
-  var msg = "+" + money(pay * S.potMult) + (S.heat > 1 ? " · crowd ×" + HEAT[S.heat] : "");
+  var msg = S.heat ? "Pot drains " + Math.round((1 - HEAT_DRAIN[S.heat]) * 100) + "% slower" : "Round cleared";
   toast("✅ " + esc(r.name) + "<br><b>" + msg + "</b>" + (S.heat > before ? "<br>🔥 Heat rises!" : S.heat < before ? "<br>❄️ The crowd cools off." : ""), S.heat > before ? "fire" : "good");
   if (S.heat === 3 && before < 3) setTimeout(function () { say("fire"); }, 1400);
   if (r.final) { setTimeout(function () { endRun("win"); }, 700); return; }
   var left = S.sc.rounds.length - cleared();
-  if (cleared() >= Math.ceil(S.sc.rounds.length / 2) && left > 0) queue(bankerCall);
+  if (cleared() >= Math.ceil(S.sc.rounds.length / 2) && left > 0 && pot() > 0) queue(bankerCall);
 }
 
 /* ---------- puzzle primitives ---------- */
@@ -431,7 +430,7 @@ function findSecret(sid) {
 /* ---------- the Banker: the big risk-or-reward hook ---------- */
 function bankerOffer() {
   var share = Math.min(0.9, 0.30 + 0.09 * cleared());
-  return Math.round(pot() * share);
+  return Math.round(pot() * S.potMult * share);
 }
 function bankerCall() {
   if (!S || S.phase !== "play") return;
@@ -439,9 +438,9 @@ function bankerCall() {
   var offer = bankerOffer(), p = pot(), left = S.sc.rounds.length - cleared();
   sfx.reveal("rare");
   openModal("📞 The Banker is calling",
-    "<p>The clock is frozen while you decide. The Banker is offering you cash to walk out <i>right now</i>.</p>" +
+    "<p>The pot stops draining while you decide. The Banker is offering you cash to walk out <i>right now</i>.</p>" +
     "<div class=\"offer\"><span>Banker's offer</span><b>" + money(offer) + "</b></div>" +
-    "<p class=\"small\">Pot now " + money(p) + " · " + left + " round" + (left === 1 ? "" : "s") + " to go. Escape and you keep the pot plus the " + money(Math.round(S.sc.escapeBonus * S.potMult)) + " escape bonus, a medal and a crate. Take the offer and you get none of those. Run out of time and you leave with scraps.</p>",
+    "<p class=\"small\">Pot now " + money(p) + " · " + left + " round" + (left === 1 ? "" : "s") + " to go. Escape and you keep what is left of the pot, plus a medal and a crate. Take the offer and you get none of those. The pot keeps shrinking while you play.</p>",
     [{ label: "Keep playing" }, { label: "Take " + money(offer), primary: true, fn: function () { S.banked = offer; endRun("bank"); } }],
     { pause: true });
 }
@@ -455,7 +454,7 @@ function hint(free) {
   var hkey = r.id + hs.k, lv = S.hintLv[hkey] || 0;
   S.hintLv[hkey] = Math.min(lv + 1, 2);
   if (free) S.free++;
-  else { S.hints++; S.msLeft = Math.max(0, S.msLeft - S.sc.hintTime * 1000); S.heat = Math.max(0, S.heat - 2); }
+  else { S.hints++; S.heat = Math.max(0, S.heat - 2); }
   var entry = { round: r.name, lv: lv, text: hs.list[Math.min(lv, hs.list.length - 1)], free: !!free };
   S.hintLog.push(entry);
   sfx.click(); renderHud(); renderHintLog();
@@ -467,11 +466,11 @@ function askHint() {
   if (!S || S.phase !== "play") return;
   touch();
   if (S.noHints) { toast("🎩 Gilt & Co. gagged the host tonight. No hints.", "bad"); sfx.bad(); return; }
-  var cost = S.sc.hintTime + " seconds and " + money(S.sc.hintCost * S.potMult);
+  var cost = money(S.sc.hintCost);
   var btns = [{ label: "No, keep going" }, { label: "Yes, use a hint", primary: true, fn: function () { hint(false); } }];
   if (S.hintLog.length) btns.splice(1, 0, { label: "Review hints (free)", fn: showHintLog });
   openModal("Want a hint?", hostRow("<p style=\"margin:0 0 6px\"><b>A hint costs " + cost + "</b> off your pot, and cools the crowd. Each hint on the same puzzle is more specific than the last.</p>" +
-    "<p style=\"margin:0\">The clock is paused while you decide.</p>"), btns, { pause: true });
+    "<p style=\"margin:0\">The pot stops draining while you decide.</p>"), btns, { pause: true });
 }
 function hintListHtml(skipLast) {
   var items = S.hintLog.slice(0, skipLast ? -1 : undefined).map(function (h, i) {
@@ -514,7 +513,7 @@ function useBooster(id) {
   closeModal(); S.assisted = true; S.boosts.push(id); sfx.good();
   if (id === "eagle") { S.eagleUntil = Date.now() + 8000; $("#room").classList.add("eagle"); setTimeout(function () { $("#room").classList.remove("eagle"); }, 8000); toast("👁️ Eagle Eye: everything tappable is glowing", "good"); }
   else if (id === "net") { S.net = true; toast("🕸️ Safety Net armed: your next miss is free", "good"); }
-  else if (id === "minute") { S.msLeft += 60000; S.totalMs += 60000; toast("⏱️ +60 seconds", "good"); }
+  else if (id === "minute") { S.freezeMs += 60000; toast("🧊 Pot frozen for 60 seconds", "good"); }
   else if (id === "whisper") { hint(true); }
   renderHud();
 }
@@ -565,8 +564,8 @@ function setTab(t) {
 }
 
 function medalFor(win) {
-  if (!win) return "none";
-  var frac = S.msLeft / S.totalMs, m = frac > 0.5 ? "gold" : frac > 0.25 ? "silver" : "bronze";
+  if (!win || pot() <= 0) return "none";                     // an empty pot still finishes, but earns no medal
+  var frac = pot() / DB.POT_START, m = frac > 0.5 ? "gold" : frac > 0.25 ? "silver" : "bronze";
   if (m === "gold" && S.hints === 0 && S.wrong === 0 && !S.assisted) m = "platinum";
   if (S.assisted && DB.MEDALS[m].rank > 2) m = "silver";
   return m;
@@ -576,16 +575,17 @@ function medalFor(win) {
 function settle(outcome) {
   var sc = S.sc, m = DB.meta.get(), ep = DB.meta.ep(sc.id), win = outcome === "win", bank = outcome === "bank";
   var medal = medalFor(win), md = DB.MEDALS[medal];
-  var prize = win ? pot() + Math.round(sc.escapeBonus * S.potMult) : bank ? S.banked : cleared() * sc.consolation;
-  var bolts = win ? Math.round(prize / (sc.rate * 8)) + md.bolts : bank ? Math.round(prize / (sc.rate * 12)) : cleared() * 15;   // scaled per episode so late sets don't inflate the economy
-  var fame = win ? Math.floor(prize / 100) + md.fame : bank ? Math.floor(prize / 200) : cleared() * 5;
+  var prize = win ? Math.round(pot() * S.potMult) : bank ? S.banked : 0, f = EP_REWARD[sc.num - 1] || 1;
+  var zero = win && prize === 0;                                  // finished with an empty pot: counts as a clear, scores nothing
+  var bolts = win ? Math.round(prize / 400 * f) + md.bolts : bank ? Math.round(prize / 600 * f) : 0;
+  var fame = win ? Math.floor(prize / 600 * f) + md.fame : bank ? Math.floor(prize / 1200 * f) : 0;
   var crates = 0, lines = [], firstClear = win && ep.escapes === 0;
-  if (S.spotlight && win) { lines.push({ icon: "🔦", text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
+  if (S.spotlight && win && !zero) { lines.push({ icon: "🔦", text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
   if (win) {
-    crates = 1; if (md.rank >= 3) crates++; if (md.rank >= 4) crates++; if (firstClear) crates++;
+    crates = zero ? 0 : 1; if (md.rank >= 3) crates++; if (md.rank >= 4) crates++; if (firstClear && !zero) crates++;
     ep.escapes++; m.stats.escapes++;
     if (prize > ep.best) ep.best = prize;
-    var used = Math.round((S.totalMs - S.msLeft) / 1000); if (!ep.fastest || used < ep.fastest) ep.fastest = used;
+    var used = elapsed(); if (!ep.fastest || used < ep.fastest) ep.fastest = used;
     if (md.rank > DB.MEDALS[ep.medal].rank) ep.medal = medal;
     if (DB.meta.goldenCount(sc.id) === sc.secrets.length && md.rank >= 3 && !ep.directors) { ep.directors = true; crates++; lines.push({ icon: "🎬", text: "Director's Cut: every Golden Bolt + Gold or better", v: "+1 crate" }); }
   } else if (bank) m.stats.banked++;
@@ -597,7 +597,7 @@ function settle(outcome) {
   var ups = DB.meta.addFame(fame);
   DB.meta.commit();
   return { outcome: outcome, medal: medal, prize: prize, bolts: bolts, fame: fame, crates: crates, ups: ups, lines: lines, firstClear: firstClear,
-    used: Math.round((S.totalMs - S.msLeft) / 1000), hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
+    used: elapsed(), zero: zero, hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
     maxHeat: S.maxHeat, golden: S.goldenNow.length, assisted: S.assisted, left: S.sc.rounds.length - cleared(), sc: sc, offers: S.offers };
 }
 
@@ -608,31 +608,12 @@ function endRun(outcome) {
   renderHud();
   if (win) { sfx.win(); sfx.buzz([60, 40, 120]); } else if (outcome === "lose") sfx.lose(); else sfx.good();
   say(win ? "win" : outcome === "bank" ? "bank" : "lose");
+  if (win && pot() === 0) say(null, "You made it out with an empty pot, " + S.name + ". Technically still an escape!");
   var res = settle(outcome); res.host = S.lastHost || "";
   setTimeout(function () {
     $("#modal").hidden = true;
     S.pause = 0; DB.ui.showEnd(res);
   }, win ? 900 : 600);
-}
-
-/* Time ran out: the Commercial Break offers a paid continue, once per run. */
-function timeUp() {
-  if (S.usedBreak) { endRun("lose"); return; }
-  S.phase = "break";
-  var cost = 300 + 100 * S.sc.num, m = DB.meta.get(), left = S.sc.rounds.length - cleared();
-  sfx.lose();
-  S.modalPause = false;
-  openModal("📺 Commercial break!",
-    "<p>The clock hit zero, but the director waves from the booth. The show is running long and the sponsors are nervous.</p>" +
-    "<div class=\"offer\"><span>Buy 90 more seconds</span><b>" + cost + " 🔩</b></div>" +
-    "<p class=\"small\">You are " + left + " round" + (left === 1 ? "" : "s") + " from freedom and hold " + m.bolts + " Bolts. One break per run, and it marks the run Assisted.</p>",
-    [{ label: "Walk away", fn: function () { endRun("lose"); } },
-     { label: cost + " Bolts: 90 more seconds", primary: true, disabled: m.bolts < cost, fn: function () {
-        if (!DB.meta.spend(cost)) { endRun("lose"); return; }
-        S.usedBreak = true; S.assisted = true; S.msLeft = 90000; S.totalMs += 90000; S.phase = "play"; S.last = Date.now();
-        sfx.good(); say(null, "And we're BACK! Ninety bonus seconds, " + S.name + ". Don't waste them.");
-        renderHud();
-     } }], {});
 }
 
 /* ---------- loop ---------- */
@@ -641,16 +622,14 @@ setInterval(function () {
   var now = Date.now(), dt = now - S.last; S.last = now;
   if (S.pause > 0 || document.hidden) return;
   dt = Math.min(dt, 1000);
-  S.msLeft -= dt; S.playMs += dt;
-  var s = secs();
-  if (s <= 10 && s > 0 && S.__lt !== s) sfx.tick();
-  S.__lt = s;
-  [[300, "min5"], [120, "min2"], [60, "min1"], [30, "s30"]].forEach(function (m) {
-    if (s <= m[0] && !S.said[m[1]]) { S.said[m[1]] = 1; if (s > m[0] - 5) say(m[1]); }
+  S.playMs += dt;
+  if (S.freezeMs > 0) S.freezeMs = Math.max(0, S.freezeMs - dt); else S.drain += dt * drainPerMs();
+  var frac = pot() / DB.POT_START;
+  [[0.5, "potHalf"], [0.25, "potQuarter"], [0.1, "potTenth"], [0, "potEmpty"]].forEach(function (m) {
+    if (frac <= m[0] && !S.said[m[1]]) { S.said[m[1]] = 1; say(m[1]); }
   });
   if (now - S.lastAct > 50000) { S.lastAct = now; say("idle"); }
   renderHud();
-  if (S.msLeft <= 0) { S.msLeft = 0; renderHud(); timeUp(); }
 }, 250);
 
 document.addEventListener("visibilitychange", function () { if (S && !document.hidden) S.last = Date.now(); });
@@ -722,6 +701,6 @@ function quit() {
 DB.engine = {
   start: startRun, wire: wire, setTab: setTab,
   state: function () { return S; }, api: G, quit: quit,
-  _hint: hint, _askHint: askHint, _pot: pot, _banker: bankerCall
+  _hint: hint, _askHint: askHint, _pot: pot, _drainPerMs: drainPerMs, _banker: bankerCall
 };
 })();

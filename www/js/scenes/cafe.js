@@ -32,10 +32,10 @@ function bottleSvg() {
 DB.scenes.push({
   id: "cafe", num: 2, W: 960, stars: 2,
   title: "Café Lumière", tagline: "Paris, 1924. Closing time.",
-  briefing: ["CASE FILE 02", "Café Lumière", "Paris, 1924. The last customer left an hour ago.", "The pâtissier has vanished with the recipe for the Mille-Feuille Impérial. The door is bolted and the cat is unbothered.", "Fourteen minutes. Seven locks. And a chalkboard menu that is hiding something."],
+  briefing: ["CASE FILE 02", "Café Lumière", "Paris, 1924. The last customer left an hour ago.", "The pâtissier has vanished with the recipe for the Mille-Feuille Impérial. The door is bolted and the cat is unbothered.", "Seven locks, a $50,000 pot that melts with every second, and a chalkboard menu that is hiding something."],
   blurb: "The pâtissier vanished with the recipe for the Mille-Feuille Impérial, and the doors are bolted from inside. More locks, more maths, more listening.",
   emoji: "🥐", art: ["#e9d9b4", "#2f5a46"],
-  time: 840, rate: 12, roundBonus: 700, hintCost: 1000, wrongCost: 200, hintTime: 40, escapeBonus: 1800, consolation: 350,
+  drainSecs: 1050, hintCost: 2500, wrongCost: 600,
   revealColor: "40,20,0",
   intro: "Tonight’s set is a Paris café after closing. The pâtissier has vanished with his secret recipe, the door is bolted, and the crowd wants croissants. Find the way out before the clock hits zero.",
 
