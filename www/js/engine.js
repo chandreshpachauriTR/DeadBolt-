@@ -39,7 +39,7 @@ function freshRun(sc, contract, ticket) {
   return {
     sc: sc, contract: contract, ticket: !!ticket, phase: "play", name: m.name || "Contestant",
     totalMs: total, msLeft: total, last: Date.now(), playMs: 0, lastClear: 0, pause: 0,
-    hints: 0, free: 0, wrong: 0, held: null, inv: [], notes: [], f: {}, done: {}, seq: {}, hintLv: {},
+    hints: 0, free: 0, wrong: 0, hintLog: [], lastHost: "", held: null, inv: [], notes: [], f: {}, done: {}, seq: {}, hintLv: {},
     heat: 0, maxHeat: 0, bonus: 0, fails: {}, jam: {}, net: false, assisted: false, boosts: [], usedBreak: false,
     goldenNow: [], lastAct: Date.now(), said: {}, codeHandler: null, lastFocus: null, queue: [], eagleUntil: 0,
     potMult: contract.mult * (ticket ? 1.5 : 1), noHints: contract.noHints, banked: 0, offers: 0
@@ -65,8 +65,13 @@ function say(key, raw) {
   var L = (S.sc.lines && S.sc.lines[key]) || DB.LINES[key] || [key];
   var txt = raw || DB.pick(L);
   txt = txt.replace(/\{n\}/g, S.name);
-  var el = $("#hostline"); el.textContent = txt; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+  S.lastHost = txt;
+  if (key === "hint") return;                                   // hints speak inside the hint dialog now
+  var el = $("#hostsay"); $(".txt", el).textContent = txt; el.hidden = false; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+  clearTimeout(S.hostT); S.hostT = setTimeout(function () { el.hidden = true; }, 3800 + txt.length * 28);
 }
+var HOST_SVG = '<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="40" fill="var(--panel2)"/><path d="M8 80C10 60 26 56 40 56S70 60 72 80Z" fill="#2b1f66"/><path d="M32 56L40 70L48 56Z" fill="#fff"/><path d="M33 62L40 66L47 62L47 70L40 66L33 70Z" fill="#ff4f86"/><circle cx="40" cy="36" r="17" fill="#e8b48c"/><path d="M22 34C20 14 46 8 58 24C60 28 59 32 58 34C54 26 40 24 22 34Z" fill="#2b1a12"/><circle cx="34" cy="37" r="2" fill="#2b1a12"/><circle cx="46" cy="37" r="2" fill="#2b1a12"/><path d="M32 44Q40 52 48 44Z" fill="#fff" stroke="#8a3a2a" stroke-width="1.5"/><rect x="60" y="48" width="4" height="22" rx="2" fill="#888" transform="rotate(20 62 58)"/><circle cx="66" cy="46" r="5" fill="#ffc53d"/></svg>';
+function hostRow(html) { return '<div class="hostrow">' + HOST_SVG + '<div class="bubble"><div class="who">Dex Marlowe, your host</div>' + html + '</div></div>'; }
 var toastT = 0;
 function toast(html, kind) {
   var t = $("#toast"); t.innerHTML = html; t.className = "toast " + (kind || ""); t.hidden = false;
@@ -88,7 +93,7 @@ function renderHud() {
   var nb = 0; for (var k in DB.meta.get().boosters) { if (k !== "ticket") nb += DB.meta.get().boosters[k]; }
   $("#bagCount").textContent = nb; $("#bagBtn").classList.toggle("empty", nb === 0);
   $("#hintBtn").classList.toggle("off", S.noHints);
-  $("#hintSub").textContent = S.noHints ? "gagged by sponsor" : "−" + S.sc.hintTime + " sec, −" + money(S.sc.hintCost * S.potMult);
+  $("#hintBtn").title = S.noHints ? "Hints are gagged by your sponsor" : "Hint: −" + S.sc.hintTime + " sec, −" + money(S.sc.hintCost * S.potMult);
 }
 function renderBulbs() {
   var b = $("#bulbs"); b.innerHTML = ""; var ul = $("#rounds"); ul.innerHTML = "";
@@ -116,7 +121,7 @@ function renderInv() {
     inv.appendChild(b);
   }
   var h = $("#held");
-  if (!S.held) h.innerHTML = "<span class=\"tip\">Select an item to hold it, then tap something in the room.</span>";
+  if (!S.held) h.innerHTML = "<span class=\"tip\">Tap an item to hold it, then tap something in the room. Tap another item to switch.</span>";
   else {
     var it2 = S.sc.items[S.held], html = "<b>" + esc(itemName(it2)) + "</b>";
     if (it2.text) html += "<div class=\"poem\"></div>"; else html += "<div>" + esc(itemDesc(it2)) + "</div>";
@@ -141,7 +146,9 @@ function renderNotes(newest) {
 function openModal(title, html, btns, opts) {
   opts = opts || {};
   S.codeHandler = null;                       // a replaced puzzle modal must not keep eating keystrokes
+  if (S.modalPause) { S.pause = Math.max(0, S.pause - 1); S.modalPause = false; }   // replacing a pausing dialog must not leak its pause
   S.lastFocus = document.activeElement;
+  var hsay = $("#hostsay"); if (hsay) hsay.hidden = true;
   $("#mt").textContent = title; $("#mb").innerHTML = html;
   var bar = $("#mbtn"); bar.innerHTML = "";
   (btns || [{ label: "Close" }]).forEach(function (b) {
@@ -173,7 +180,12 @@ function lootModal(title, intro, item, after) {
 
 /* ---------- state helpers used by scenes ---------- */
 function addNote(t) { if (S.notes.indexOf(t) < 0) { S.notes.push(t); renderNotes(true); } }
-function giveItem(id) { if (S.inv.indexOf(id) < 0) S.inv.push(id); renderInv(); }
+function giveItem(id) {
+  if (S.inv.indexOf(id) < 0) S.inv.push(id);
+  var it = S.sc.items[id];
+  if (it && it.text && !it.noLog) addNote(it.icon + " " + itemName(it) + ":\n" + it.text);   // consumed items keep their clue
+  renderInv();
+}
 function takeItem(id) { S.inv = S.inv.filter(function (x) { return x !== id; }); if (S.held === id) S.held = null; renderInv(); }
 function touch() { S.lastAct = Date.now(); }
 
@@ -363,6 +375,7 @@ function sequence(name, order, pickedId, o) {
 }
 
 /* ---------- the API scenes talk to ---------- */
+function sceneEl(id) { return document.querySelector("#scene [id=\"" + id + "\"]"); }
 var G = {
   get S() { return S; },
   flag: function (k) { return !!S.f[k]; },
@@ -373,9 +386,10 @@ var G = {
   say: say, examine: examine, note: addNote, give: giveItem, take: takeItem, loot: lootModal, modal: openModal, close: closeModal,
   code: codeModal, wheels: wheelsModal, toggles: togglesModal, choice: choiceModal, quant: quantModal, sequence: sequence,
   clear: clearRound, wrong: wrong, wrongTool: wrongTool, cheer: cheer, toast: toast, renderInv: renderInv,
-  svg: function (id) { return $("#" + id); },
-  show: function (id) { var e = $("#" + id); if (e) e.removeAttribute("display"); },
-  hide: function (id) { var e = $("#" + id); if (e) e.setAttribute("display", "none"); },
+  svg: function (id) { return sceneEl(id); },
+  /* scene art is looked up inside the scene only, so an id in the art can never hit the app's own UI */
+  show: function (id) { var e = sceneEl(id); if (e) e.removeAttribute("display"); },
+  hide: function (id) { var e = sceneEl(id); if (e) e.setAttribute("display", "none"); },
   attr: function (id, k, v) { var e = $("#" + id); if (e) e.setAttribute(k, v); },
   shake: function (sel) { var g = $(sel); if (g) { g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake"); } },
   need: function (flag, msg, title) { if (S.f[flag]) return true; examine(title || "Out of reach", msg); return false; },
@@ -390,7 +404,7 @@ function slotClick(id) {
   if (S.held && S.held !== id) {
     var pair = [S.held, id].sort().join("+"), fn = S.sc.combos && S.sc.combos[pair];
     if (fn) { fn(G); return; }
-    say(null, "Those two don't fit together, " + S.name + "."); return;
+    S.held = id; renderInv(); return;                            // not a combo: just pick up the other item
   }
   S.held = (S.held === id) ? null : id; renderInv();
 }
@@ -442,8 +456,46 @@ function hint(free) {
   S.hintLv[hkey] = Math.min(lv + 1, 2);
   if (free) S.free++;
   else { S.hints++; S.msLeft = Math.max(0, S.msLeft - S.sc.hintTime * 1000); S.heat = Math.max(0, S.heat - 2); }
-  sfx.click(); renderHud();
-  say("hint"); setTimeout(function () { say(null, hs.list[lv]); }, 700);
+  var entry = { round: r.name, lv: lv, text: hs.list[Math.min(lv, hs.list.length - 1)], free: !!free };
+  S.hintLog.push(entry);
+  sfx.click(); renderHud(); renderHintLog();
+  showHint(entry);
+}
+
+/* The hint button asks first: a hint costs time and pot, so it never fires by accident. */
+function askHint() {
+  if (!S || S.phase !== "play") return;
+  touch();
+  if (S.noHints) { toast("🎩 Gilt & Co. gagged the host tonight. No hints.", "bad"); sfx.bad(); return; }
+  var cost = S.sc.hintTime + " seconds and " + money(S.sc.hintCost * S.potMult);
+  var btns = [{ label: "No, keep going" }, { label: "Yes, use a hint", primary: true, fn: function () { hint(false); } }];
+  if (S.hintLog.length) btns.splice(1, 0, { label: "Review hints (free)", fn: showHintLog });
+  openModal("Want a hint?", hostRow("<p style=\"margin:0 0 6px\"><b>A hint costs " + cost + "</b> off your pot, and cools the crowd. Each hint on the same puzzle is more specific than the last.</p>" +
+    "<p style=\"margin:0\">The clock is paused while you decide.</p>"), btns, { pause: true });
+}
+function hintListHtml(skipLast) {
+  var items = S.hintLog.slice(0, skipLast ? -1 : undefined).map(function (h, i) {
+    return "<li><b>" + esc(h.round) + "</b> · hint " + (h.lv + 1) + (h.free ? " · free" : "") + "<br>" + esc(h.text) + "</li>";
+  }).reverse();
+  return items.length ? "<ul class=\"hlist\">" + items.join("") + "</ul>" : "";
+}
+function showHint(e) {
+  var pips = [0, 1, 2].map(function (i) { return "<i class=\"" + (i <= e.lv ? "on" : "") + "\"></i>"; }).join("");
+  var older = hintListHtml(true);
+  openModal("Dex's hint", hostRow("<div class=\"hpips\" aria-label=\"Hint " + (e.lv + 1) + " of 3\">" + pips + "<span>" + esc(e.round) + " · hint " + (e.lv + 1) + " of 3</span></div><p class=\"htext\">" + esc(e.text) + "</p>") +
+    (older ? "<details class=\"hold\"><summary>Earlier hints (" + (S.hintLog.length - 1) + ")</summary>" + older + "</details>" : ""),
+    [{ label: "Got it", primary: true }], { pause: true });
+}
+function showHintLog() {
+  openModal("Hints so far", S.hintLog.length ? hintListHtml(false) : "<p class=\"small\">No hints taken yet.</p>", [{ label: "Close", primary: true }], { pause: true });
+}
+function renderHintLog() {
+  var card = $("#hintCard"), ul = $("#hintLog"); if (!card) return;
+  card.hidden = S.hintLog.length === 0; ul.innerHTML = "";
+  S.hintLog.slice().reverse().forEach(function (h) {
+    var li = document.createElement("li"); li.innerHTML = "<b></b><span class=\"t\"></span>";
+    li.firstChild.textContent = h.round + " · hint " + (h.lv + 1) + (h.free ? " · free" : ""); li.lastChild.textContent = h.text; ul.appendChild(li);
+  });
 }
 
 function openBag() {
@@ -498,9 +550,9 @@ function startRun(scId, contractId, ticket) {
   curTab = "room"; setTab("room");
   $("#notesBadge").hidden = true;
   $("#modal").hidden = true;
-  ["#lobby", "#contract", "#end", "#crateScreen", "#collection", "#rules"].forEach(function (s) { $(s).hidden = true; });
-  $("#game").hidden = false; $("#hostline").textContent = "";
-  renderBulbs(); renderInv(); renderNotes(); renderHud();
+  ["#lobby", "#contract", "#end", "#crateScreen", "#collection", "#rules", "#board", "#cine"].forEach(function (s) { $(s).hidden = true; });
+  $("#game").hidden = false; $("#hostsay").hidden = true; $("#phone").setAttribute("data-lvl", sc.num);
+  renderBulbs(); renderInv(); renderNotes(); renderHintLog(); renderHud();
   say("start"); sfx.good();
   return true;
 }
@@ -556,7 +608,7 @@ function endRun(outcome) {
   renderHud();
   if (win) { sfx.win(); sfx.buzz([60, 40, 120]); } else if (outcome === "lose") sfx.lose(); else sfx.good();
   say(win ? "win" : outcome === "bank" ? "bank" : "lose");
-  var res = settle(outcome); res.host = $("#hostline").textContent;
+  var res = settle(outcome); res.host = S.lastHost || "";
   setTimeout(function () {
     $("#modal").hidden = true;
     S.pause = 0; DB.ui.showEnd(res);
@@ -637,17 +689,14 @@ function wire() {
     $("#panL").classList.toggle("dim", room.scrollLeft < 8); $("#panR").classList.toggle("dim", room.scrollLeft > max - 8);
   });
 
-  $("#hintBtn").addEventListener("click", function () { hint(false); });
+  $("#hintBtn").addEventListener("click", askHint);
   $("#bagBtn").addEventListener("click", openBag);
-  $("#muteBtn").addEventListener("click", function () {
-    var m = DB.meta.get(); m.muted = !m.muted; DB.meta.commit();
-    this.textContent = m.muted ? "🔇" : "🔊"; this.setAttribute("aria-label", m.muted ? "Sound off" : "Sound on"); this.setAttribute("aria-pressed", String(m.muted));
-    if (!m.muted) { sfx.ensure(); sfx.click(); }
-  });
   $("#menuBtn").addEventListener("click", function () {
     if (!S || S.phase !== "play") return;
+    var muted = DB.meta.get().muted;
     openModal("Paused", "<p>The clock is stopped. The host is chewing on a croissant.</p>", [
       { label: "Resume", primary: true },
+      { label: muted ? "🔇 Sound: off" : "🔊 Sound: on", fn: function () { var m = DB.meta.get(); m.muted = !m.muted; DB.meta.commit(); if (!m.muted) { sfx.ensure(); sfx.click(); } toast(m.muted ? "🔇 Sound off" : "🔊 Sound on", ""); } },
       { label: "Rules", fn: function () { DB.ui.showRules(true); } },
       { label: "Quit episode", fn: function () { quit(); } }], { pause: true });
   });
@@ -673,6 +722,6 @@ function quit() {
 DB.engine = {
   start: startRun, wire: wire, setTab: setTab,
   state: function () { return S; }, api: G, quit: quit,
-  _hint: hint, _pot: pot, _banker: bankerCall
+  _hint: hint, _askHint: askHint, _pot: pot, _banker: bankerCall
 };
 })();

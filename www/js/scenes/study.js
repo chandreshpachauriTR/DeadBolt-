@@ -17,6 +17,7 @@ function el(tag, attrs) { var e = document.createElementNS("http://www.w3.org/20
 DB.scenes.push({
   id: "study", num: 1, W: 800, stars: 1,
   title: "The Locked Study", tagline: "Aurelio Vane's study, after dark",
+  briefing: ["CASE FILE 01", "The Locked Study", "Aurelio Vane, media tycoon, vanished three nights ago.", "His study was locked from the inside. The clock on the wall stopped at ten past four.", "Twelve minutes. Six locks. Find the way out before the door seals for good."],
   blurb: "A missing billionaire, a stopped clock and a very red exit light. The warm-up round: learn the rules of the room.",
   emoji: "🕯️", art: ["#2a464e", "#5d3b29"],
   time: 720, rate: 10, roundBonus: 500, hintCost: 750, wrongCost: 150, hintTime: 30, escapeBonus: 1000, consolation: 250,

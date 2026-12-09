@@ -59,6 +59,7 @@ function lanternSvg() {
 DB.scenes.push({
   id: "garden", num: 3, W: 1100, stars: 3,
   title: "The Palace Garden", tagline: "Dusk at the Orangerie",
+  briefing: ["CASE FILE 03", "The Palace Garden", "Dusk at the Orangerie. The gates have locked behind you.", "The Duchess’s crown is missing, and the garden has plenty to say about it.", "Sixteen minutes. Eight locks. Two trails of clues, running side by side."],
   blurb: "The royal gates lock at dusk, the Duchess’s crown is missing, and two puzzle chains run side by side. Gather clues from statues, fountains and roses.",
   emoji: "🏰", art: ["#e8a06a", "#3b6b3a"],
   time: 960, rate: 15, roundBonus: 900, hintCost: 1500, wrongCost: 300, hintTime: 45, escapeBonus: 3000, consolation: 450,

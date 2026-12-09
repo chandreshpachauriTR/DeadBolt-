@@ -44,7 +44,8 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(pots[0][0] === 1 && pots[1][0] === 2 && pots[2][0] === 3, "fast clears raise heat 1,2,3 (" + pots.map((x) => x[0]) + ")");
   ok(pots[2][1] === 750 + 1000 + 1500, "heat multiplies round bonus (" + pots[2][1] + ")");
   await closeAny();
-  s = await S(() => { const g = DBG.engine.api, S = DBG.engine.state(); g.wrong("x"); const afterWrong = S.heat; document.querySelector("#hintBtn").click(); return { afterWrong, afterHint: S.heat }; });
+  s = await S(() => { const g = DBG.engine.api, S = DBG.engine.state(); g.wrong("x"); const afterWrong = S.heat; DBG.engine._hint(); return { afterWrong, afterHint: S.heat }; });
+  await closeAny();
   ok(s.afterWrong === 2 && s.afterHint === 0, "wrong guess -1 heat, hint -2 (" + s.afterWrong + "," + s.afterHint + ")");
   s = await S(() => { const g = DBG.engine.api, S = DBG.engine.state(); S.playMs += 99999999; const h0 = S.heat; S.heat = 2; g.clear("uv"); return { h0, h: S.heat }; });
   ok(s.h === 1, "very slow clear cools the crowd (" + s.h + ")");
@@ -136,6 +137,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await ev(() => document.querySelector('.bagrow[data-b="whisper"]').click()); await sleep(100);
   s = await S(() => { const S = DBG.engine.state(); return { h: S.hints, f: S.free }; });
   ok(s.h === 0 && s.f === 1, "Host's Whisper is a free hint");
+  await closeAny();
   s = await S(() => { DBG.meta.get().boosters.eagle = 3; const r = DBG.meta.addBooster("eagle", 2); return { r, b: DBG.meta.get().boosters.eagle }; });
   ok(s.b === 3 && s.r.converted === 80, "booster cap 3: overflow pays 40 Bolts each (" + s.r.converted + ")");
 
@@ -192,6 +194,91 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(s.done === s.today, "spotlight is consumed after the first escape of the day");
   s = await S(() => { DBG.meta.reset(); const ups = DBG.meta.addFame(350); return { ups, b: DBG.meta.get().bolts, c: DBG.meta.get().crates }; });
   ok(s.ups.length === 2 && s.b === 150 + 200 && s.c === 3, "fame level-ups pay 100 Bolts + a crate each (" + JSON.stringify(s) + ")");
+
+
+  console.log("hint dialog");
+  const hintBtn = () => ev(() => document.querySelector("#hintBtn").click());
+  await fresh(); await start("study");
+  const potOf = () => ev(() => DBG.engine._pot());
+  const pot0 = await potOf();
+  await hintBtn(); await sleep(100);
+  ok(/Want a hint/.test(await modalTitle()), "the hint button asks before spending anything");
+  ok((await S(() => DBG.engine.state().hints)) === 0, "nothing is spent while the question is open");
+  const ms0 = await S(() => DBG.engine.state().msLeft); await sleep(700);
+  ok(ms0 - (await S(() => DBG.engine.state().msLeft)) < 150, "the clock is paused while deciding");
+  await clickModal("No, keep going"); await sleep(100);
+  ok((await S(() => DBG.engine.state().hints)) === 0 && (await potOf()) >= pot0 - 20, "No costs nothing");
+  await hintBtn(); await sleep(100); await clickModal("Yes, use a hint"); await sleep(150);
+  ok(/Dex's hint/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "Yes spends the hint and opens the hint dialog");
+  ok(await ev(() => /Desk drawer|Stopped Clock|stuck|stopped/i.test(document.querySelector("#mb").textContent)), "the dialog shows the hint text for the current puzzle");
+  ok((await potOf()) <= pot0 - 750, "the hint cost comes off the pot");
+  await clickModal("Got it"); await sleep(100);
+  ok(await ev(() => !document.querySelector("#hintCard").hidden && document.querySelectorAll("#hintLog li").length === 1), "the hint is kept in the notebook to revisit");
+  await hintBtn(); await sleep(100);
+  ok(await ev(() => [...document.querySelectorAll("#mbtn button")].some((b) => /Review hints/.test(b.textContent))), "later asks offer a free review of past hints");
+  await clickModal("Review hints"); await sleep(100);
+  ok(/Hints so far/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "reviewing hints is free");
+  await closeAny();
+  await hintBtn(); await sleep(100); await clickModal("Yes, use a hint"); await sleep(150);
+  ok(await ev(() => /Earlier hints \(1\)/.test(document.querySelector("#mb").textContent) && /hint 2/.test(document.querySelector("#mb").textContent)), "a second hint is more specific and lists the earlier one");
+  await closeAny();
+  ok(await ev(() => !document.querySelector("#hintBtn").closest(".fabs") && /Hint/.test(document.querySelector("#hintBtn").getAttribute("aria-label")) && document.querySelector("#hintBtn").textContent.trim() === ""), "the hint control is an icon only, in the top bar");
+
+  console.log("layout: bag + host");
+  ok(await ev(() => { const bar = document.querySelector(".appbar"); return bar.contains(document.querySelector("#bagBtn")) && bar.contains(document.querySelector("#hintBtn")); }), "bag and hint live in the top bar, not floating over the inventory");
+  ok(await ev(() => !document.querySelector(".host") && !document.querySelector(".fabs")), "no permanent host banner and no floating buttons");
+  await ev(() => DBG.engine.api.say(null, "Test line from Dex")); await sleep(80);
+  ok(await ev(() => !document.querySelector("#hostsay").hidden && /Test line/.test(document.querySelector("#hostsay").textContent)), "host reactions appear briefly over the room");
+
+  console.log("inventory switching");
+  await fresh(); await start("study");
+  const holdSeq = await ev(() => {
+    const g = DBG.engine.api, S = DBG.engine.state(); g.give("key"); g.give("poem"); const seq = [];
+    const slots = () => [...document.querySelectorAll("#inv .slot.full")];
+    slots()[0].click(); seq.push(S.held);
+    slots()[1].click(); seq.push(S.held);
+    slots()[0].click(); seq.push(S.held);
+    slots()[0].click(); seq.push(S.held);
+    return seq;
+  });
+  ok(holdSeq.join() === "key,poem,key,", "tapping another item switches the held item without un-holding first (" + holdSeq.join() + ")");
+  s = await ev(() => { const g = DBG.engine.api, S = DBG.engine.state(); g.give("bulb"); g.give("torch"); const sl = () => [...document.querySelectorAll("#inv .slot.full")]; const names = sl().map((b) => b.getAttribute("aria-label")); sl()[names.findIndex((n) => /bulb/i.test(n))].click(); sl()[names.findIndex((n) => /torch/i.test(n))].click(); return S.f.torchReady; });
+  ok(s === true, "real combinations still work (bulb + torch)");
+
+  console.log("clues stay available");
+  await fresh(); await start("cafe");
+  s = await ev(() => { const g = DBG.engine.api, S = DBG.engine.state(); g.give("record"); const before = S.notes.join("\n"); g.take("record"); return { before, after: S.notes.join("\n"), inv: S.inv.indexOf("record") }; });
+  ok(s.inv < 0 && /Do\s+= Or \(gold\)/.test(s.after) && /Ré\s+= Vert \(green\)/.test(s.after) && /Rosé \(pink\)/.test(s.after) && /Rouge \(red\)/.test(s.after), "the record sleeve (with its colours) stays in the notebook after the record is used up");
+  ok(/🟡/.test(s.after) && /🟢/.test(s.after) && /🔴/.test(s.after), "the sleeve notes are colour-coded");
+  await ev(() => { const g = DBG.engine.api; g.set("needle"); g.set("record"); g.take("needle"); });
+  await ev(() => document.querySelector('[data-hs="gramophone"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))); await sleep(150);
+  ok(/Chanson de Minuit/.test(await modalTitle()) && (await ev(() => document.querySelectorAll("#mb .sleeve div").length)) >= 4, "tapping the gramophone replays the tune and shows the colour sleeve again");
+  await closeAny();
+  ok(await ev(() => DBG.engine.state().notes.some((n) => /Gramophone melody: Mi, Do, Sol, Ré/.test(n))), "the melody is noted too");
+  await ev(() => document.querySelector('.nav button[data-tab="notes"]').click()); await sleep(100);
+  ok(await ev(() => { const ul = document.querySelector("#notes"); return getComputedStyle(ul).display !== "none" && ul.getBoundingClientRect().height > 40 && /Do\s+= Or/.test(ul.textContent); }), "the notebook is still visible and readable after the gramophone plays (a scene id once hid it)");
+  await ev(() => document.querySelector('.nav button[data-tab="room"]').click());
+  ok(await ev(() => DBG.scenes.every((sc) => { const ids = [...sc.svg.matchAll(/ id=\\?"([^"\\]+)/g)].map((m) => m[1]).filter((i) => i !== "scene"); return ids.every((i) => !document.querySelector("#game [id=\"" + i + "\"]:not(#scene *)")); })), "no scene art id collides with an app id");
+
+  console.log("episode briefing");
+  await fresh(); await ev(() => { DBG.meta.get().bolts = 1000; DBG.meta.commit(); });
+  await ev(() => { DBG.ui.showLobby(); }); await sleep(100);
+  ok(await ev(() => document.querySelectorAll("#lobby .lcard").length === 4 && document.querySelectorAll("#lobby .lcard img").length === 4), "home shows four level cards with a picture of each room");
+  await ev(() => document.querySelector('[data-play="study"]').click()); await sleep(100);
+  await ev(() => document.querySelector('[data-deal="double"]').click()); await sleep(100);
+  const plays0 = await ev(() => DBG.meta.get().stats.runs);
+  await ev(() => document.querySelector("#goBtn").click()); await sleep(150);
+  ok(await ev(() => !document.querySelector("#cine").hidden && document.querySelector("#cineBtn").hidden), "Start opens the case-file briefing first");
+  ok((await ev(() => DBG.meta.get().bolts)) === 1000, "the stake is not taken while the briefing plays");
+  await ev(() => document.querySelector("#cine").click()); await sleep(150);
+  ok(await ev(() => !document.querySelector("#cineBtn").hidden && /CASE FILE 01/.test(document.querySelector("#cineText").textContent) && /Locked Study/.test(document.querySelector("#cineText").textContent)), "tapping skips ahead and shows Begin, with the episode's story");
+  await ev(() => document.querySelector("#cineBack").click()); await sleep(100);
+  ok((await ev(() => DBG.meta.get().stats.runs)) === plays0 && (await ev(() => DBG.meta.get().bolts)) === 1000, "Back from the briefing starts nothing and costs nothing");
+  await ev(() => document.querySelector("#goBtn").click()); await sleep(100); await ev(() => document.querySelector("#cine").click()); await sleep(100);
+  await ev(() => document.querySelector("#cineBtn").click()); await sleep(200);
+  ok(await ev(() => !document.querySelector("#game").hidden && document.querySelector("#cine").hidden) && (await ev(() => DBG.meta.get().stats.runs)) === plays0 + 1, "Begin starts the run");
+  ok((await ev(() => DBG.meta.get().bolts)) === 700, "the Double or Nothing stake is taken only when the run begins");
+  ok(await ev(() => document.querySelector("#phone").getAttribute("data-lvl") === "1"), "the game screen is themed for the episode");
 
   console.log("persistence + locks");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });

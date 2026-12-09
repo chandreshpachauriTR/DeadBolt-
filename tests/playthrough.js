@@ -124,6 +124,10 @@ const SCENES = {
       if (ONLY) await page.evaluate(() => { const m = DBG.meta.get(); DBG.scenes.forEach((s) => { if (s.num > 1) { const e = DBG.meta.ep(DBG.scenes[s.num - 2].id); e.escapes = Math.max(e.escapes, 1); } }); DBG.ui.showLobby(); });
       await page.evaluate((i) => document.querySelector(`[data-play="${i}"]`).click(), id);
       await page.evaluate(() => document.querySelector("#goBtn").click());
+      await sleep(150);
+      await page.evaluate(() => document.querySelector("#cine").click());        // skip the briefing
+      await sleep(100);
+      await page.evaluate(() => document.querySelector("#cineBtn").click());
       await sleep(200);
       /* SLOW=<seconds> burns that much of the clock first, so the bot's run looks humanly possible to the server's checks */
       if (process.env.SLOW) await page.evaluate((ms) => { const S = DBG.engine.state(); S.msLeft -= ms; S.playMs += ms; }, Number(process.env.SLOW) * 1000);

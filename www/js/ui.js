@@ -24,13 +24,17 @@ function uiModal(title, html, btns) {
   var f = bar.querySelector("button:not([disabled])"); if (f) f.focus();
 }
 function stars(n) { var s = ""; for (var i = 0; i < 4; i++) s += i < n ? "★" : "<s>★</s>"; return "<span class=\"stars\" aria-label=\"Difficulty " + n + " of 4\">" + s + "</span>"; }
+var DIFF = [null, ["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"], ["finale", "Finale"]];
+function diffChip(sc) { var d = DIFF[sc.stars] || DIFF[1]; return "<span class=\"dchip " + d[0] + "\">" + d[1] + "</span>"; }
+function thumbImg(sc) { return "<img src=\"img/thumb-" + sc.id + ".jpg\" alt=\"\" width=\"720\" height=\"300\" decoding=\"async\">"; }
 function boltsPill() { return "<div class=\"wallet\" aria-label=\"Bolts\">🔩 <span>" + DB.meta.get().bolts.toLocaleString("en-US") + "</span></div>"; }
 
 /* ============================ LOBBY ============================ */
 function showLobby() {
   var m = DB.meta.get(), li = DB.meta.levelInfo(), d = DB.meta.dailyStatus(), spot = DB.meta.spotlightId();
+  $("#phone").removeAttribute("data-lvl");
   var h = "<div class=\"page-in\">" +
-    "<div class=\"topbar\"><h1 class=\"logo\">DEADBOLT<small>The escape-room game show</small></h1><span class=\"grow\"></span>" + boltsPill() + "</div>";
+    "<div class=\"topbar\"><div class=\"hero\"><h1 class=\"logo\">DEADBOLT</h1><p>Pick a level. Each room is harder, with a shorter timer and a bigger pot.</p></div><span class=\"grow\"></span>" + boltsPill() + "</div>";
 
   /* profile + fame */
   h += "<div class=\"card profile\"><div class=\"row\"><div class=\"avatar\">" + esc((m.name || "C").charAt(0).toUpperCase()) + "</div>" +
@@ -42,22 +46,21 @@ function showLobby() {
   h += dailyCard(d);
 
   /* episodes */
-  h += "<h3 style=\"margin:18px 2px 8px;font-weight:500\">Season 1</h3><div class=\"eps\">";
+  h += "<h3 style=\"margin:18px 2px 10px;font-weight:500\">Season 1</h3>";
   DB.scenes.forEach(function (sc) {
     var ep = DB.meta.ep(sc.id), open = DB.meta.unlocked(sc), gn = DB.meta.goldenCount(sc.id), md = DB.MEDALS[ep.medal];
-    h += "<div class=\"ep" + (open ? "" : " locked") + "\"><div class=\"banner\" style=\"background:linear-gradient(135deg," + sc.art[0] + "," + sc.art[1] + ")\">" +
-      "<span class=\"em\">" + sc.emoji + "</span><span class=\"num\">EPISODE " + sc.num + "</span>" +
+    h += "<article class=\"lcard" + (open ? "" : " locked") + "\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span>" +
+      (open ? "" : "<span class=\"lock\" aria-hidden=\"true\">🔒</span>") +
       (open && spot === sc.id && DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">🔦 SPOTLIGHT · 2× BOLTS TODAY</span>" : "") + "</div>" +
-      "<div class=\"body\"><h4>" + esc(sc.title) + " " + stars(sc.stars) + "</h4><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
+      "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
       "<p>" + esc(sc.blurb) + "</p>" +
-      "<div class=\"chips\"><span class=\"chip\">⏱ " + fmt(sc.time) + "</span><span class=\"chip\">🔑 " + sc.rounds.length + " rounds</span><span class=\"chip\">💰 " + money(sc.time * sc.rate) + " pot</span>" +
-      "<span class=\"chip\">🔩 " + gn + "/" + sc.secrets.length + " Golden Bolts</span>" +
-      (ep.escapes ? "<span class=\"chip\">" + md.icon + " " + md.name + "</span><span class=\"chip\">Best " + money(ep.best) + "</span>" : "") + "</div>" +
+      "<div class=\"meta\"><span>⏱ " + fmt(sc.time) + "</span><span>🔑 " + sc.rounds.length + " rounds</span><span>💰 " + money(sc.time * sc.rate) + " pot</span>" +
+      "<span>🔩 " + gn + "/" + sc.secrets.length + " Golden Bolts</span>" +
+      (ep.escapes ? "<span>" + md.icon + " " + md.name + "</span><span>Best " + money(ep.best) + "</span>" : "") + "</div>" +
       (open ? "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (ep.escapes ? "Play again" : ep.plays ? "Try again" : "Enter the set") + "</button>"
             : "<div class=\"lockmsg\">🔒 Escape episode " + (sc.num - 1) + " to unlock</div>") +
-      "</div></div>";
+      "</div></article>";
   });
-  h += "</div>";
 
   /* actions */
   h += "<div class=\"actions\">" +
@@ -132,11 +135,11 @@ function showContract(id) {
     var deal = DB.CONTRACTS.filter(function (c) { return c.id === chosen; })[0];
     var mult = deal.mult * (useTicket ? 1.5 : 1), startPot = Math.round((sc.time + deal.time + extra) * sc.rate * mult);
     var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"cBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Tonight’s set</h2>" + boltsPill() + "</div>" +
-      "<div class=\"ep\" style=\"margin-bottom:12px\"><div class=\"banner\" style=\"background:linear-gradient(135deg," + sc.art[0] + "," + sc.art[1] + ")\"><span class=\"em\">" + sc.emoji + "</span><span class=\"num\">EPISODE " + sc.num + "</span></div>" +
-      "<div class=\"body\"><h4>" + esc(sc.title) + " " + stars(sc.stars) + "</h4><p>" + esc(sc.intro) + "</p>" +
-      "<div class=\"chips\"><span class=\"chip\">⏱ " + fmt(sc.time + deal.time + extra) + "</span><span class=\"chip\">🔑 " + sc.rounds.length + " rounds</span><span class=\"chip\">💰 " + money(startPot) + " starting pot</span></div>" +
+      "<article class=\"lcard\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span></div>" +
+      "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><p>" + esc(sc.intro) + "</p>" +
+      "<div class=\"meta\"><span>⏱ " + fmt(sc.time + deal.time + extra) + "</span><span>🔑 " + sc.rounds.length + " rounds</span><span>💰 " + money(startPot) + " starting pot</span></div>" +
       (extra ? "<p class=\"small\" style=\"margin:0\">🏆 Prop collection bonus: +" + extra + " seconds on the clock.</p>" : "") +
-      (DB.meta.spotlightAvailable(sc.id) ? "<p style=\"margin:6px 0 0\"><span class=\"spot\">🔦 SPOTLIGHT TONIGHT</span> <span class=\"small\">Escape for double Bolts and +25 Fame.</span></p>" : "") + "</div></div>";
+      (DB.meta.spotlightAvailable(sc.id) ? "<p style=\"margin:6px 0 0\"><span class=\"spot\">🔦 SPOTLIGHT TONIGHT</span> <span class=\"small\">Escape for double Bolts and +25 Fame.</span></p>" : "") + "</div></article>";
     if (!m.seenHow) h += "<div class=\"card how\"><h3>How to play</h3><ol class=\"rules-list\" style=\"margin:0\"><li>Tap anything in the room to examine it. Swipe sideways, or tap the arrows, to look around.</li><li>Tap an item in your inventory to hold it, then tap where to use it. Hold one item and tap another to combine them.</li><li>The pot shrinks every second. Hints and wrong guesses cost extra. The full rules are in the lobby.</li></ol></div>";
     h += "<h3 style=\"margin:14px 2px 8px;font-weight:500\">Pick a sponsor deal</h3>";
     DB.CONTRACTS.forEach(function (c) {
@@ -151,11 +154,47 @@ function showContract(id) {
     $$("[data-deal]", el).forEach(function (b) { b.addEventListener("click", function () { chosen = b.getAttribute("data-deal"); sfx.click(); render(); }); });
     var t = $("#tix"); if (t) t.addEventListener("click", function () { useTicket = !useTicket; sfx.click(); render(); });
     $("#goBtn").addEventListener("click", function () {
-      sfx.ensure(); m.seenHow = true; DB.meta.commit();
-      if (!DB.engine.start(sc.id, chosen, useTicket)) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); }
+      sfx.ensure();
+      var d = DB.CONTRACTS.filter(function (c) { return c.id === chosen; })[0];
+      if (d.stake && m.bolts < d.stake) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); return; }
+      var potNow = Math.round((sc.time + d.time + extra) * sc.rate * d.mult * (useTicket ? 1.5 : 1));
+      showBriefing(sc, sc.time + d.time + extra, potNow, function () {
+        m.seenHow = true; DB.meta.commit();
+        if (!DB.engine.start(sc.id, chosen, useTicket)) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); }
+      });
     });
   }
   render(); show("#contract");
+}
+/* Full-screen case-file briefing: sets the scene, then the clock starts when the player taps Begin. */
+var cineTimer = 0;
+function showBriefing(sc, secs, pot, begin) {
+  var c = $("#cine"), box = $("#cineText"), all = false;
+  clearTimeout(cineTimer); box.innerHTML = "";
+  var lines = sc.briefing || ["EPISODE " + sc.num, sc.title, sc.intro];
+  var els = lines.map(function (t, i) {
+    var d = document.createElement("div"); d.className = i === 0 ? "ck" : i === 1 ? "ct" : "cl"; d.textContent = t; box.appendChild(d); return d;
+  });
+  var meta = document.createElement("div"); meta.className = "cmeta";
+  meta.innerHTML = "<span>⏱ " + fmt(secs) + "</span><span>🔑 " + sc.rounds.length + " locks</span><span>💰 " + money(pot) + " pot</span>";
+  box.appendChild(meta); els.push(meta);
+  $("#cineBtn").hidden = true; $("#cineBack").hidden = true; $("#cineHint").hidden = false;
+  c.hidden = false;
+  var i = 0, reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function finish() {
+    all = true; clearTimeout(cineTimer);
+    els.forEach(function (e) { e.classList.add("in"); });
+    $("#cineBtn").hidden = false; $("#cineBack").hidden = false; $("#cineHint").hidden = true; $("#cineBtn").focus();
+  }
+  function next() {
+    if (i >= els.length) { finish(); return; }
+    els[i].classList.add("in"); sfx.note(i % 4);
+    i++; cineTimer = setTimeout(next, i === 1 ? 900 : 1700);
+  }
+  c.onclick = function (e) { if (e.target.id === "cineBtn" || e.target.id === "cineBack") return; if (!all) finish(); };
+  $("#cineBack").onclick = function () { clearTimeout(cineTimer); c.hidden = true; };
+  $("#cineBtn").onclick = function () { clearTimeout(cineTimer); c.hidden = true; begin(); };
+  if (reduce) finish(); else next();
 }
 function boosterSummary(m) {
   var parts = [];
