@@ -58,6 +58,9 @@ DB.MEDALS = {
   platinum: { name: "Platinum Bolt", icon: "💎", rank: 4, bolts: 200, fame: 100 }
 };
 
+/* Demo mode: every episode is open from the start. Add ?locked=1 to the URL (or set this to false) to bring back
+ * the "escape one to unlock the next" progression. */
+DB.UNLOCK_ALL = !/[?&]locked=1/.test(location.search);
 DB.POT_START = 50000;                  // every episode starts with the same pot; it drains the longer you take
 DB.COSTS = { crate: 400, streakSave: 250, collectBolt: 25, replayBonusFame: 0 };
 
@@ -214,7 +217,7 @@ DB.meta = {
   spotlightAvailable: function (sceneId) { return DB.meta.spotlightId() === sceneId && data.spotlightDone !== DB.meta.today(); },
 
   unlocked: function (scene) {
-    if (scene.num === 1) return true;
+    if (DB.UNLOCK_ALL || scene.num === 1) return true;
     var prev = DB.scenes.filter(function (s) { return s.num === scene.num - 1; })[0];
     return !!(prev && data.eps[prev.id] && data.eps[prev.id].escapes > 0) || (/[?&]debug=1/.test(location.search) && /[?&]unlock=1/.test(location.search));
   },

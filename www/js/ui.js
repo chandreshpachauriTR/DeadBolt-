@@ -286,7 +286,7 @@ function showRules(fromGame) {
     "<h3>🤝 Sponsor deals</h3><ul><li>Before each episode you can take a deal. <b>Every deal has a catch</b>: Chronos Watches drains the pot 25% slower but pays ×0.8. Gilt &amp; Co. pays ×1.5 but gags the host (no hints). <b>Double or Nothing</b> stakes 300 Bolts: escape with Silver or better to win 900.</li><li>A <b>Golden Ticket</b> adds ×1.5 on top.</li></ul>" +
     "<h3>✨ Golden Bolts</h3><ul><li>Each set hides 3 glinting <b>Golden Bolts</b>. Find them for Bolts. Find all 3 and escape with Gold or better for a <b>Director's Cut</b> crate.</li></ul>" +
     "<h3>📅 Daily Green Room</h3><ul><li>Claim a reward every day. A 7-day streak ends with a <b>Golden Crate</b> (Epic or better, guaranteed).</li><li>Miss a day and the streak ends, unless you pay " + DB.COSTS.streakSave + " Bolts to save it the day after.</li><li>Each day one unlocked episode is the <b>Spotlight</b>: double Bolts the first time you escape it.</li></ul>" +
-    "<h3>🔓 The season</h3><ul><li>Escape an episode to unlock the next. Each set is longer, with more rounds, more red herrings and costlier mistakes.</li></ul>" +
+    "<h3>🔓 The season</h3><ul><li>" + (DB.UNLOCK_ALL ? "In this demo every episode is open, so you can try them in any order." : "Escape an episode to unlock the next.") + " Each set is longer, with more rounds, more red herrings and costlier mistakes.</li></ul>" +
     "<button class=\"btn primary wide\" id=\"ruBack2\" style=\"margin-top:18px\">Got it</button></div>";
   el.innerHTML = h;
   show("#rules", !!fromGame);
@@ -325,7 +325,7 @@ function showEnd(res) {
 
   /* the hooks that bring people back */
   var hook = "";
-  if (win && res.firstClear && next) hook = "🔓 <b>Episode " + next.num + " unlocked:</b> " + esc(next.title) + ". " + esc(next.tagline) + ".";
+  if (win && res.firstClear && next && !DB.UNLOCK_ALL) hook = "🔓 <b>Episode " + next.num + " unlocked:</b> " + esc(next.title) + ". " + esc(next.tagline) + ".";
   else if (win && res.medal !== "platinum") hook = "💎 <b>Platinum Bolt</b> needs a clean escape: no hints, no misses, no boosters, with over half the pot left. How close were you?";
   else if (win) hook = "💎 <b>Platinum!</b> A perfect run. The next set is waiting.";
   else if (bank) hook = "📞 The Banker thanks you. Banked runs earn no crates and unlock nothing. Escaping would have paid more. Go finish the job.";

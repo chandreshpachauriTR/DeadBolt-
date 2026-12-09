@@ -2,7 +2,7 @@
  * daily streak, crates + pity, boosters, Golden Bolts, props).   node tests/rules.js */
 const { chromium } = require("playwright");
 const path = require("path");
-const URL = "file://" + path.resolve(__dirname, "../www/index.html") + "?debug=1";
+const URL = "file://" + path.resolve(__dirname, "../www/index.html") + "?debug=1&locked=1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let page, pass = 0, fail = [];
 const ok = (cond, msg) => { if (cond) { pass++; } else { fail.push(msg); console.log("  ✗ " + msg); } };
@@ -300,6 +300,9 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });
   ok((await S(() => DBG.meta.get().bolts)) === 777, "save round-trips through storage");
   ok((await S(() => [1, 2, 3, 4].map((n) => DBG.meta.unlocked(DBG.scenes[n - 1])))).join() === "true,false,false,false", "only episode 1 is open at the start");
+  ok((await S(() => DBG.UNLOCK_ALL)) === false, "the locked-progression mode is on for these checks (?locked=1)");
+  s = await S(() => { DBG.UNLOCK_ALL = true; const r = [1, 2, 3, 4].map((n) => DBG.meta.unlocked(DBG.scenes[n - 1])); DBG.ui.showLobby(); const cards = document.querySelectorAll("#lobby .lcard:not(.locked)").length, locks = document.querySelectorAll("#lobby .lockmsg").length; DBG.UNLOCK_ALL = false; return { r: r.join(), cards, locks }; });
+  ok(s.r === "true,true,true,true" && s.cards === 4 && s.locks === 0, "demo mode (default): all four episodes are open from the start (" + JSON.stringify(s) + ")");
 
   await browser.close();
   if (errs.length) fail.push("page errors: " + errs.join(" | "));
