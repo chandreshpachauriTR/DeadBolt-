@@ -2,7 +2,7 @@
 (function () {
 "use strict";
 var DB = window.DB, $ = DB.$, $$ = DB.$$, esc = DB.esc, money = DB.money, fmt = DB.fmt, sfx = DB.audio;
-var SCREENS = ["#lobby", "#contract", "#rules", "#crateScreen", "#collection", "#end"];
+var SCREENS = ["#lobby", "#contract", "#rules", "#crateScreen", "#collection", "#board", "#end"];
 var RARITY_NAME = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary" };
 var deferredInstall = null;
 
@@ -63,10 +63,12 @@ function showLobby() {
   h += "<div class=\"actions\">" +
     "<button class=\"act\" data-go=\"crates\"><span>📦</span><div>Prop crates<small>" + m.crates + " to open</small></div>" + (m.crates ? "<i class=\"dot\">" + m.crates + "</i>" : "") + "</button>" +
     "<button class=\"act\" data-go=\"collection\"><span>🏆</span><div>Collection<small>" + DB.meta.propCount() + "/" + DB.PROPS.length + " props</small></div></button>" +
+    "<button class=\"act\" data-go=\"board\"><span>🌍</span><div>Leaderboards<small>Best escapes worldwide</small></div></button>" +
+    "<button class=\"act\" data-go=\"account\"><span>" + cloudIcon() + "</span><div>Cloud save<small>" + cloudText() + "</small></div></button>" +
     "<button class=\"act\" data-go=\"rules\"><span>📖</span><div>Show rules<small>How it all works</small></div></button>" +
     "<button class=\"act\" data-go=\"sound\"><span id=\"soundIc\">" + (m.muted ? "🔇" : "🔊") + "</span><div>Sound<small>" + (m.muted ? "Off" : "On") + "</small></div></button></div>";
   if (deferredInstall) h += "<button class=\"btn primary wide\" id=\"installBtn\">📲 Install Deadbolt on this device</button>";
-  h += "<p class=\"empty\" style=\"text-align:center;margin-top:18px\">Progress is saved on this device.</p></div>";
+  h += "<p class=\"empty\" style=\"text-align:center;margin-top:18px\">" + (DB.online && DB.online.status() === "synced" ? "☁️ Progress is saved to your player account." : "Progress is saved on this device.") + "</p></div>";
 
   var el = $("#lobby"); el.innerHTML = h; show("#lobby");
   $("#nameIn").addEventListener("change", function () { m.name = this.value.trim() || "Contestant"; DB.meta.commit(); showLobby(); });
@@ -75,6 +77,7 @@ function showLobby() {
     b.addEventListener("click", function () {
       var g = b.getAttribute("data-go");
       if (g === "crates") showCrates(); else if (g === "collection") showCollection(); else if (g === "rules") showRules(false);
+      else if (g === "board") showBoard(null, false); else if (g === "account") showBoard(null, true);
       else { m.muted = !m.muted; DB.meta.commit(); sfx.ensure(); sfx.click(); showLobby(); }
     });
   });
@@ -291,17 +294,80 @@ function showEnd(res) {
   else if (bank) hook = "📞 The Banker thanks you. Banked runs earn no crates and unlock nothing. Escaping would have paid " + money(Math.round(res.sc.escapeBonus)) + " more on its own. Go finish the job.";
   else hook = "😬 " + (res.left <= 2 ? "So close! Only <b>" + res.left + " round" + (res.left === 1 ? "" : "s") + "</b> stood between you and the prize." : "You cleared " + res.cleared + " of " + res.total + " rounds.") + " Your Golden Bolts and props are still yours. Rematch?";
   h += "<div class=\"hookbox\" style=\"text-align:left\">" + hook + "</div>";
+  if (win && DB.online && DB.online.enabled) h += "<p class=\"rankline\" id=\"rankLine\">" + (res.rank ? "🌍 Global rank <b>#" + res.rank + "</b> on " + esc(sc.title) : "🌍 Sending your time to the leaderboard…") + "</p>";
   if (m.crates > 0) h += "<button class=\"btn primary wide pulse\" id=\"enCrate\">📦 Open crate" + (m.crates > 1 ? "s (" + m.crates + ")" : "") + "</button>";
   h += "<div class=\"mbtns\" style=\"justify-content:center\">" +
     (win && next ? "<button class=\"btn " + (m.crates > 0 ? "" : "primary") + "\" id=\"enNext\">Next episode</button>" : "") +
     "<button class=\"btn\" id=\"enAgain\">" + (win ? "Replay" : "Rematch") + "</button><button class=\"btn\" id=\"enLobby\">Lobby</button></div></div>";
   el.innerHTML = h; $("#game").hidden = true; show("#end");
+  if (win && DB.online && DB.online.enabled && !res.sent) {
+    res.sent = true;
+    DB.online.submitRun(res).then(function (r) {
+      var l = $("#rankLine"); if (r && r.rank) res.rank = r.rank;
+      if (l) l.innerHTML = r && r.rank ? "🌍 Global rank <b>#" + r.rank + "</b> on " + esc(sc.title) : "🌍 Offline: this run isn't on the leaderboard.";
+    });
+  }
   var c = $("#enCrate"); if (c) c.addEventListener("click", function () { showCrates(function () { showEnd(res); }); });
   var n = $("#enNext"); if (n) n.addEventListener("click", function () { showContract(next.id); });
   $("#enAgain").addEventListener("click", function () { showContract(sc.id); });
   $("#enLobby").addEventListener("click", showLobby);
 }
 
-DB.ui = { showLobby: showLobby, showEnd: showEnd, showRules: showRules, showContract: showContract, showCrates: showCrates, showCollection: showCollection,
+/* ============================ LEADERBOARDS + ACCOUNT ============================ */
+function cloudIcon() { var s = DB.online ? DB.online.status() : "offline"; return s === "synced" ? "☁️" : s === "connecting" ? "⏳" : "📴"; }
+function cloudText() { var s = DB.online ? DB.online.status() : "offline"; return s === "synced" ? "Synced" : s === "connecting" ? "Connecting…" : s === "error" ? "Can't reach server" : "Offline (this device)"; }
+
+var boardEp = null, HIDDEN = "••••••••••••••••••••";
+function showBoard(ep, focusAccount) {
+  boardEp = ep || boardEp || DB.scenes[0].id;
+  var el = $("#board"), on = !!(DB.online && DB.online.enabled);
+  var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"bdBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-weight:500\">Leaderboards</h2></div>";
+  h += "<div class=\"tabs\" role=\"tablist\">" + DB.scenes.map(function (s) {
+    return "<button role=\"tab\" class=\"tab" + (s.id === boardEp ? " on" : "") + "\" data-ep=\"" + s.id + "\" aria-selected=\"" + (s.id === boardEp) + "\" aria-label=\"" + esc(s.title) + "\">" + s.emoji + " " + s.num + "</button>";
+  }).join("") + "</div>";
+  h += "<div class=\"card\" id=\"bdList\"><p class=\"empty\">" + (on ? "Loading…" : "Leaderboards need a connection to the Deadbolt server. You're playing offline on this device.") + "</p></div>";
+  h += "<div class=\"card\" id=\"bdAcct\"><h3>☁️ Your player account</h3><p class=\"small\">Status: <b>" + cloudText() + "</b>. " + (on ? "Your progress and best escapes are saved to an anonymous player account automatically." : "") + "</p>";
+  if (on && DB.online.hasAccount()) {
+    h += "<p class=\"small\">To keep your progress on a new phone, open Cloud save there and paste this player code. <b>Anyone with the code can play as you</b>, so don't share it.</p>" +
+      "<div class=\"codebox\"><code id=\"pcode\" data-vis=\"0\">" + HIDDEN + "</code><button class=\"btn\" id=\"pcodeShow\">Show</button><button class=\"btn\" id=\"pcodeCopy\">Copy</button></div>";
+  }
+  if (on) {
+    h += "<p class=\"small\" style=\"margin-top:14px\">Already playing on another device?</p><div class=\"codebox\"><input type=\"text\" id=\"rcode\" placeholder=\"Paste player code\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Player code\"><button class=\"btn primary\" id=\"rgo\">Load</button></div><p class=\"small\" id=\"rmsg\" role=\"status\"></p>";
+  }
+  h += "</div></div>";
+  el.innerHTML = h; show("#board");
+  $("#bdBack").addEventListener("click", showLobby);
+  $$(".tab", el).forEach(function (b) { b.addEventListener("click", function () { showBoard(b.getAttribute("data-ep"), false); }); });
+  if (!on) return;
+
+  DB.online.leaderboard(boardEp).then(function (r) {
+    var box = $("#bdList"); if (!box || boardEp !== r.ep) return;
+    if (!r.rows.length) { box.innerHTML = "<p class=\"empty\">No escapes yet. Be the first on the board!</p>"; return; }
+    box.innerHTML = "<ol class=\"lb\">" + r.rows.map(function (x) {
+      return "<li class=\"" + (x.me ? "me" : "") + "\"><span class=\"rk\">" + (x.rank <= 3 ? ["🥇", "🥈", "🥉"][x.rank - 1] : x.rank) + "</span><span class=\"nm\">" + esc(x.name) + (x.me ? " (you)" : "") + "</span>" +
+        "<span class=\"pz\">" + money(x.value) + "</span><span class=\"md\">" + (DB.MEDALS[x.medal] ? DB.MEDALS[x.medal].icon : "") + " " + fmt(x.used) + "</span></li>";
+    }).join("") + "</ol>" + (r.you && r.you.rank > r.rows.length ? "<p class=\"small\">Your best: #" + r.you.rank + " with " + money(r.you.value) + "</p>" : "");
+  }, function () { var box = $("#bdList"); if (box) box.innerHTML = "<p class=\"empty\">Couldn't load the board. Check your connection.</p>"; });
+
+  var sh = $("#pcodeShow"), cp = $("#pcodeCopy");
+  if (sh) sh.addEventListener("click", function () {
+    var c = $("#pcode"), vis = c.getAttribute("data-vis") === "1";
+    c.textContent = vis ? HIDDEN : DB.online.code(); c.setAttribute("data-vis", vis ? "0" : "1"); sh.textContent = vis ? "Show" : "Hide";
+  });
+  if (cp) cp.addEventListener("click", function () {
+    try { navigator.clipboard.writeText(DB.online.code()).then(function () { cp.textContent = "Copied"; }, function () { cp.textContent = "Press Show"; }); } catch (e) { cp.textContent = "Press Show"; }
+  });
+  $("#rgo").addEventListener("click", function () {
+    var msg = $("#rmsg"); msg.textContent = "Checking…";
+    DB.online.restore($("#rcode").value).then(function (r) {
+      if (!r.ok) { msg.textContent = r.error; return; }
+      msg.textContent = r.hadSave ? "Loaded! Taking you to the lobby…" : "Linked, but that player has no progress saved yet.";
+      if (r.hadSave) setTimeout(showLobby, 900);
+    });
+  });
+  if (focusAccount) { var a = $("#bdAcct"); if (a && a.scrollIntoView) a.scrollIntoView(); }
+}
+
+DB.ui = { showBoard: showBoard, refresh: function () { if (!$("#lobby").hidden) showLobby(); }, showLobby: showLobby, showEnd: showEnd, showRules: showRules, showContract: showContract, showCrates: showCrates, showCollection: showCollection,
   setInstall: function (e) { deferredInstall = e; } };
 })();
