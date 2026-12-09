@@ -343,3 +343,21 @@ input[type=text]{width:100%;font:inherit;font-size:17px;padding:12px 16px;border
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* ---- leaderboards + account ---- */
+.tabs{display:flex;gap:6px;margin:4px 0 12px}
+.tab{flex:1 1 0;min-width:0;padding:10px 0;border-radius:14px;background:var(--panel);font-weight:500}
+.tab.on{background:var(--primary,#d0bcff);color:var(--on-primary,#381e72)}
+.lb{list-style:none;margin:0;padding:0}
+.lb li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;grid-template-areas:"rk nm pz" "rk md md";gap:0 8px;padding:9px 6px;border-bottom:1px solid rgba(255,255,255,.07);align-items:center}
+.lb li.me{background:rgba(255,193,7,.12);border-radius:12px}
+.lb .rk{grid-area:rk;text-align:center;font-family:Bungee,sans-serif;font-size:15px}
+.lb .nm{grid-area:nm;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .pz{grid-area:pz;font-family:Bungee,sans-serif;font-size:14px;color:var(--amber,#ffc107)}
+.lb .md{grid-area:md;font-size:12px;color:var(--muted)}
+.codebox{display:flex;gap:8px;align-items:center;margin:8px 0}
+.codebox code,.codebox input{flex:1;min-width:0;padding:11px 12px;border-radius:12px;background:rgba(0,0,0,.28);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;border:0}
+.rankline{margin:10px 0 0;font-size:15px}
+.tabs,.codebox{max-width:100%}
+#board .card{min-width:0;overflow:hidden}
+.codebox .btn{flex:none;padding:10px 14px}

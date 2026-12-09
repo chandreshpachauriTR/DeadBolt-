@@ -3,7 +3,7 @@
  * Exits non-zero if any episode cannot be completed. */
 const { chromium } = require("playwright");
 const path = require("path");
-const URL = "file://" + path.resolve(__dirname, "../www/index.html") + "?debug=1";
+const URL = process.env.GAME_URL || "file://" + path.resolve(__dirname, "../www/index.html") + "?debug=1";
 const ONLY = process.env.ONLY;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,7 +106,7 @@ const SCENES = {
 };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   page = await ctx.newPage();
   const errs = [];
@@ -125,6 +125,8 @@ const SCENES = {
       await page.evaluate((i) => document.querySelector(`[data-play="${i}"]`).click(), id);
       await page.evaluate(() => document.querySelector("#goBtn").click());
       await sleep(200);
+      /* SLOW=<seconds> burns that much of the clock first, so the bot's run looks humanly possible to the server's checks */
+      if (process.env.SLOW) await page.evaluate((ms) => { const S = DBG.engine.state(); S.msLeft -= ms; S.playMs += ms; }, Number(process.env.SLOW) * 1000);
       await SCENES[id]();
       await sleep(1600);                                   // let the escape sequence play out
       const end = await page.evaluate(() => ({ visible: !document.querySelector("#end").hidden, text: document.querySelector("#end h2")?.textContent }));

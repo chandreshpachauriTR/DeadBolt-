@@ -4,17 +4,27 @@
   "description": "Deadbolt - an escape-room game show for mobile (offline PWA + Capacitor wrapper)",
   "private": true,
   "scripts": {
-    "test": "node tests/rules.js && node tests/playthrough.js",
+    "test": "node tests/server.js && node tests/rules.js && node tests/playthrough.js && node tests/online.js",
     "test:rules": "node tests/rules.js",
     "test:play": "node tests/playthrough.js",
     "cap:add": "npx cap add android",
     "cap:sync": "npx cap sync android",
-    "cap:open": "npx cap open android"
+    "cap:open": "npx cap open android",
+    "start": "node server/index.js",
+    "test:server": "node tests/server.js",
+    "test:online": "node tests/online.js"
   },
   "devDependencies": {
     "@capacitor/android": "^6.0.0",
     "@capacitor/cli": "^6.0.0",
     "@capacitor/core": "^6.0.0",
     "playwright": "*"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/lib-dynamodb": "^3.600.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

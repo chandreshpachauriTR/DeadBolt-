@@ -94,7 +94,9 @@ DB.meta = {
     data = base; return data;
   },
   get: function () { return data || DB.meta.load(); },
-  commit: function () { store.set(JSON.stringify(data)); },
+  commit: function () { store.set(JSON.stringify(data)); if (DB.meta.onCommit) DB.meta.onCommit(); },
+  /* take a save that came from the server: replaces local progress without echoing it straight back */
+  adopt: function (obj) { var base = defaults(); for (var k in base) { if (obj[k] !== undefined) base[k] = obj[k]; } data = base; store.set(JSON.stringify(data)); },
   reset: function () { data = defaults(); DB.meta.commit(); },
 
   today: function (offset) {

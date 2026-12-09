@@ -23,7 +23,7 @@ const closeAny = async () => { for (let i = 0; i < 6; i++) { if (!(await modalTi
 const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state(); S.sc.rounds.forEach((r) => { if (!r.final) { S.done[r.id] = 1; } }); g.clear(S.sc.rounds[S.sc.rounds.length - 1].id); });
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto(URL); await sleep(200);
