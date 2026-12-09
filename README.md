@@ -15,25 +15,18 @@ Episodes unlock in order. The library is an original wizard-school set (not the 
 It is a static offline PWA in `www/`. Run `npm start`, or just open `www/index.html` for offline-only play. Add `?debug=1` to expose `window.DBG`.
 
 ## Rules and rewards
-- Pot drains with the clock; hints and wrong guesses cost pot. Three wrong guesses in a row jam a lock for 10s.
-- **Crowd Heat** x1/1.5/2/3 multiplies round bonuses: fast clears raise it, wrong guesses and hints lower it.
-- **The Banker**: from halfway, an offer of the pot (30% + 9% per round, max 90%). Clock freezes; taking it forfeits escape bonus, medal, crate and unlock.
-- **Commercial Break**: once per run, pay for +90s; the run is marked Assisted (medal capped at Silver).
-- **Medals**: bronze/silver/gold by time left; platinum needs no hints, misses or boosters.
-- **Sponsor deals**: Chronos (+60s, payout x0.8), High Roller (x1.5, no hints), Double or Nothing (300 stake, +900 on Silver+).
-- **Prop Crates**: odds 60/24/11/4/1, pity guarantees Epic+ within 6 crates; 12 collectible props, every 4 give +10s on every clock (max +30s).
-- **Daily Green Room**: 7-day streak; a missed day can be saved for 250 Bolts; day 7 gives a Golden Crate. **Daily Spotlight** episode: 2x Bolts, +25 Fame.
-- **Golden Bolts**: 3 hidden per set; all 3 plus Gold+ earns a Director's Cut crate.
-- **Boosters** (cap 3 each): Eagle Eye, Safety Net, Spare Minute, Host's Whisper, Golden Ticket.
-
-## Android (Capacitor)
-The app loads the game from the device, so for cloud saves and leaderboards set `window.DEADBOLT_API` in `www/config.js` to your server's full https URL before `npx cap sync`. Leave it empty and the app plays offline only.
-```bash
-npm install
-npx cap add android
-npx cap sync android
-npx cap open android
-```
+- **No time limit.** The timer counts up from 0:00. Every episode starts with a **$50,000 pot** that drains the longer you take (the empty-by time grows with the episode: 15, 17.5, 20 and 22.5 minutes).
+- A hint and each wrong guess take a fixed share off the pot. Three wrong guesses in a row jam a lock for 10 seconds.
+- If the pot reaches **$0** you can still finish, but with **0 points**: no prize, no medal, no Bolts, Fame or crates. It still counts as a clear, so the next episode unlocks.
+- **Crowd Heat:** clear rounds faster than par and the crowd slows the drain by 15%, 30%, then 50% (ON FIRE). Misses and hints cool it.
+- **The Banker:** from halfway, an offer of 30% + 9% per round of the pot (max 90%). The drain pauses while you decide. Taking it forfeits medal, crate and unlock.
+- **Medals** by pot left: bronze, silver (>25%), gold (>50%); platinum needs no hints, misses or boosters. Boosters cap at silver.
+- **Sponsor deals:** Chronos (pot drains 25% slower, payout ×0.8), High Roller (×1.5, hints disabled), Double or Nothing (300 stake, +900 on Silver+). Golden Ticket ×1.5.
+- **Boosters** (cap 3 each, overflow pays 40 Bolts): Eagle Eye, Safety Net, Time Freeze (pot stops draining for 60s), Host's Whisper, Golden Ticket.
+- **Prop Crates:** odds 60/24/11/4/1, pity guarantees Epic+ within 6; 12 collectible props, every 4 slow the drain by 3% (max 9%).
+- **Daily Green Room:** 7-day streak (pay 250 Bolts to save a missed day; day 7 = Golden Crate). **Daily Spotlight** episode: 2× Bolts, +25 Fame.
+- **Golden Bolts:** 3 hidden per set. All 3 plus Gold+ earns a Director's Cut crate.
+- Later episodes pay more Bolts and Fame for the same pot (×1, ×1.25, ×1.5, ×2).
 
 ## Online play (server)
 `server/` is a dependency-light Node server that serves the game and a small JSON API. Players get an anonymous account on first launch (no sign-up), their progress syncs to the server, and each episode has a global leaderboard. The game still works fully offline; the lobby shows whether cloud save is on.

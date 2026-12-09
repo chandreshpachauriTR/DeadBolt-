@@ -9,7 +9,11 @@ var BOTTLES = [
   { id: "vert",  c: "#3d8a4a", n: "Vert (green)" },
   { id: "bleu",  c: "#2f5ea8", n: "Bleu" }
 ];
-var MELODY = ["rose", "or", "rouge", "vert"];   // Mi, Do, Sol, Ré -> via the record sleeve
+var MELODY = ["rose", "or", "rouge", "vert"];
+var SLEEVE = [["Do", "Or (gold)", "#e5b93c"], ["Ré", "Vert (green)", "#3d8a4a"], ["Mi", "Rosé (pink)", "#e58fa8"], ["Sol", "Rouge (red)", "#a3202e"]];
+function sleeveHtml() {
+  return "<div class=\"sleeve\">" + SLEEVE.map(function (r) { return "<div><i style=\"background:" + r[2] + "\"></i><b>" + r[0] + "</b> = " + r[1] + "</div>"; }).join("") + "<div class=\"faint\">Bleu never sings.</div></div>";
+}   // Mi, Do, Sol, Ré -> via the record sleeve
 var NOTE_IDX = [2, 0, 4, 1];
 
 function bottleSvg() {
@@ -28,9 +32,10 @@ function bottleSvg() {
 DB.scenes.push({
   id: "cafe", num: 2, W: 960, stars: 2,
   title: "Café Lumière", tagline: "Paris, 1924. Closing time.",
+  briefing: ["CASE FILE 02", "Café Lumière", "Paris, 1924. The last customer left an hour ago.", "The pâtissier has vanished with the recipe for the Mille-Feuille Impérial. The door is bolted and the cat is unbothered.", "Seven locks, a $50,000 pot that melts with every second, and a chalkboard menu that is hiding something."],
   blurb: "The pâtissier vanished with the recipe for the Mille-Feuille Impérial, and the doors are bolted from inside. More locks, more maths, more listening.",
   emoji: "🥐", art: ["#e9d9b4", "#2f5a46"],
-  time: 840, rate: 12, roundBonus: 700, hintCost: 1000, wrongCost: 200, hintTime: 40, escapeBonus: 1800, consolation: 350,
+  drainSecs: 1050, hintCost: 2500, wrongCost: 600,
   revealColor: "40,20,0",
   intro: "Tonight’s set is a Paris café after closing. The pâtissier has vanished with his secret recipe, the door is bolted, and the crowd wants croissants. Find the way out before the clock hits zero.",
 
@@ -82,10 +87,10 @@ DB.scenes.push({
     wkey:   { name: "Waiter’s key", icon: "🗝️", desc: "A tiny brass key on a red tassel, stamped VITRINE." },
     knob:   { name: "Pressure knob", icon: "🎛️", desc: "A heavy brass knob with a notched stem. It was made to turn something." },
     needle: { name: "Gramophone needle", icon: "📌", desc: "A sliver of steel in a brass head. Useless on its own." },
-    halfL:  { name: "Torn note (left half)", icon: "📄", text: "… mon cher ami,\nthe way out lies beneath\nthe one who sleeps all day,…" },
-    halfR:  { name: "Torn note (right half)", icon: "📃", text: "…but the bolt will answer\nonly to the year this café\nfirst opened its doors. —A." },
+    halfL:  { noLog: true, name: "Torn note (left half)", icon: "📄", text: "… mon cher ami,\nthe way out lies beneath\nthe one who sleeps all day,…" },
+    halfR:  { noLog: true, name: "Torn note (right half)", icon: "📃", text: "…but the bolt will answer\nonly to the year this café\nfirst opened its doors. —A." },
     note:   { name: "Chef’s note", icon: "💌", text: "Mon cher ami, the way out lies beneath\nthe one who sleeps all day, but the bolt\nwill answer only to the year this café\nfirst opened its doors. —A." },
-    record: { name: "Record: Chanson de Minuit", icon: "💿", text: "Side B, “Chanson de Minuit”\nDo  = Or (gold)\nRé  = Vert (green)\nMi  = Rosé\nSol = Rouge (red)\n(Bleu never sings)" },
+    record: { name: "Record: Chanson de Minuit", icon: "💿", text: "Side B, “Chanson de Minuit”\n🟡 Do  = Or (gold)\n🟢 Ré  = Vert (green)\n🌸 Mi  = Rosé (pink)\n🔴 Sol = Rouge (red)\n(Bleu never sings)" },
     dkey:   { name: "Door key", icon: "🔑", desc: "Heavy brass, engraved SORTIE. This is the one." }
   },
 
@@ -185,19 +190,19 @@ DB.scenes.push({
         answer: ["🥐", "☕", "🍷"], go: "Try the handle", onOk: function () {
           g.set("cabinet"); g.give("record"); g.show("cabOpen"); g.clear("cabinet", "cabinetOpen");
           g.loot("Le Placard", "The doors swing open. Inside, in a paper sleeve, a record.", "record");
-          g.note("Record sleeve: Do = Or, Ré = Vert, Mi = Rosé, Sol = Rouge. Bleu never sings.");
         } });
     },
     gramophone: function (g, held) {
       function play() {
-        g.say("gramophone"); g.show("notes"); setTimeout(function () { g.hide("notes"); }, 2600);
+        g.say("gramophone"); g.show("musicNotes"); setTimeout(function () { g.hide("musicNotes"); }, 2600);
         NOTE_IDX.forEach(function (n, i) { setTimeout(function () { g.tone(n); }, 500 + i * 550); });
-        g.note("Gramophone melody: Mi, Do, Sol, Ré.");
+        g.note("🎵 Gramophone melody: Mi, Do, Sol, Ré.");
+        g.modal("Chanson de Minuit", "<p>The record crackles, and four notes ring out: <b>Mi, Do, Sol, Ré</b>.</p><p class=\"small\">The sleeve says which bottle each note belongs to. It is saved in your Notebook, and tapping the gramophone plays the tune again.</p>" + sleeveHtml());
       }
       if (held === "needle") { g.set("needle"); g.take("needle"); g.show("needleOn"); g.say(null, "Needle in place. It needs something to play."); if (g.flag("record")) { play(); } return; }
       if (held === "record") { g.set("record"); g.take("record"); g.show("recordOn"); g.say(null, "A record on the turntable. It needs a needle."); if (g.flag("needle")) { play(); } return; }
       if (held) return g.wrongTool();
-      if (g.flag("needle") && g.flag("record")) { play(); return g.modal("Chanson de Minuit", "<p>The record crackles, and four notes ring out: <b>Mi, Do, Sol, Ré</b>.</p>"); }
+      if (g.flag("needle") && g.flag("record")) { play(); return; }
       g.examine("Gramophone", "A beautiful brass-horned gramophone. It is missing " + (!g.flag("needle") && !g.flag("record") ? "its needle and its record" : !g.flag("needle") ? "its needle" : "its record") + ".");
     },
     "bottle:*": function (g, held, id) {
@@ -240,7 +245,7 @@ DB.scenes.push({
   },
 
   init: function (g) {
-    g.hide("fog"); g.hide("steam"); g.hide("knobOn"); g.hide("regDrawer"); g.hide("cabOpen"); g.hide("notes");
+    g.hide("fog"); g.hide("steam"); g.hide("knobOn"); g.hide("regDrawer"); g.hide("cabOpen"); g.hide("musicNotes");
     g.hide("needleOn"); g.hide("recordOn"); g.hide("rackDrawer");
   },
 
@@ -340,7 +345,7 @@ DB.scenes.push({
  "<g id=\"recordOn\"><ellipse cx=\"818\" cy=\"198\" rx=\"21\" ry=\"4.5\" fill=\"#111\" stroke=\"#444\"/><ellipse cx=\"818\" cy=\"198\" rx=\"6\" ry=\"1.6\" fill=\"#a33\"/></g>" +
  "<path d=\"M836 198L856 176\" stroke=\"#d9a441\" stroke-width=\"3\"/><g id=\"needleOn\"><circle cx=\"836\" cy=\"198\" r=\"3\" fill=\"#d9a441\"/></g>" +
  "<path d=\"M852 188C866 168 880 150 866 128C850 110 822 134 842 172Z\" fill=\"#d9a441\" stroke=\"#8a6a1f\" stroke-width=\"2\" transform=\"translate(-14 -2)\"/>" +
- "<g id=\"notes\" fill=\"#fff\" font-size=\"20\" font-weight=\"700\" stroke=\"#33200f\" stroke-width=\".6\"><text x=\"780\" y=\"150\">♪</text><text x=\"878\" y=\"130\">♫</text><text x=\"812\" y=\"110\">♪</text></g>" +
+ "<g id=\"musicNotes\" fill=\"#fff\" font-size=\"20\" font-weight=\"700\" stroke=\"#33200f\" stroke-width=\".6\"><text x=\"780\" y=\"150\">♪</text><text x=\"878\" y=\"130\">♫</text><text x=\"812\" y=\"110\">♪</text></g>" +
 "</g>" +
 /* cat + cushion */
 "<g data-hs=\"cushion\" id=\"cushion\" tabindex=\"0\" role=\"button\" data-label=\"Sleeping cat\" aria-label=\"Cat asleep on a cushion\">" +

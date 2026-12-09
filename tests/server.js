@@ -61,7 +61,7 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
   });
   await t("accepts a plausible run and ranks it", async () => { const p = await reg("Gus"); const r = await call("POST", "/api/runs", good("study"), p.tok); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.rank, 1); });
   await t("rejects impossible runs", async () => {
-    const cases = [good("study", { prize: maxPrize(scenes.study) + 1 }), good("study", { prize: 0 }), good("study", { used: 5 }), good("study", { used: 99999 }), good("study", { medal: "mythic" }), good("study", { medal: "platinum", hints: 1 }),
+    const cases = [good("study", { prize: maxPrize() + 1 }), good("study", { prize: 0 }), good("study", { used: 5 }), good("study", { used: 99999 }), good("study", { medal: "mythic" }), good("study", { medal: "platinum", hints: 1 }),
       good("hogwarts"), good("study", { prize: "999" }), good("study", { hints: -1 }), good("study", { medal: "none" })];
     for (const c of cases) { const p = await reg("Hal"); const r = await call("POST", "/api/runs", c, p.tok); assert.strictEqual(r.s, 422, JSON.stringify(c) + " -> " + r.s); }
   });

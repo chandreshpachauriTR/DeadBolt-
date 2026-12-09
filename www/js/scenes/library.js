@@ -36,9 +36,10 @@ function candles() {
 DB.scenes.push({
   id: "library", num: 4, W: 1200, stars: 4,
   title: "The Restricted Stacks", tagline: "Hollowmere Academy, after midnight",
+  briefing: ["CASE FILE 04", "The Restricted Stacks", "Hollowmere Academy, after midnight.", "The stairs move. The portraits talk. The Restricted Section is chained shut.", "Nine locks, one book that does not want to be read, and a $50,000 pot that melts with every second."],
   blurb: "A wizard school’s library at midnight, two floors of moving stairs, riddling portraits and a very forbidden book. Nine rounds and no mercy.",
   emoji: "📚", art: ["#4a3548", "#6b2a3a"],
-  time: 1080, rate: 20, roundBonus: 1100, hintCost: 2000, wrongCost: 400, hintTime: 60, escapeBonus: 5000, consolation: 600,
+  drainSecs: 1350, hintCost: 3500, wrongCost: 800,
   revealColor: "12,8,34",
   intro: "Tonight’s set is the great library of a school for wizards, long after curfew. The stairs move, the portraits talk, and the Restricted Section is chained shut. Nine rounds stand between you and the door. Find the way out before the clock hits zero.",
 

@@ -74,7 +74,7 @@ const until = async (page, fn, arg, ms = 8000) => { await page.waitForFunction(f
     await C.page.goto(base + "/?debug=1");
     await until(C.page, () => window.DBG && DBG.online.status() === "error");
     assert.match(await C.page.textContent("#lobby"), /saved on this device/);
-    await C.page.click('[data-play="study"]'); await C.page.click("#goBtn"); await C.page.waitForTimeout(500);
+    await C.page.click('[data-play="study"]'); await C.page.click("#goBtn"); await C.page.waitForTimeout(200); await C.page.click("#cine"); await C.page.click("#cineBtn"); await C.page.waitForTimeout(500);
     assert.ok(await C.page.evaluate(() => !document.querySelector("#game").hidden), "game screen opens offline");
     await C.ctx.close();
   });

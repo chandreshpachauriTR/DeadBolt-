@@ -32,7 +32,10 @@
         <span class="sub"><span class="onair" id="onair">ON AIR</span><span id="sceneTitle"></span></span>
       </div>
       <div class="clockbox" id="clockbox"><div id="timer">12:00</div></div>
-      <button class="iconbtn" id="muteBtn" aria-label="Sound on" aria-pressed="false">🔊</button>
+      <button class="iconbtn hintic" id="hintBtn" aria-label="Hint" title="Hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+      </button>
+      <button class="iconbtn bagic" id="bagBtn" aria-label="Open the booster bag" title="Booster bag"><span aria-hidden="true">🎒</span><b id="bagCount">0</b></button>
       <button class="iconbtn" id="menuBtn" aria-label="Pause menu">⋮</button>
     </header>
     <div class="potbar">
@@ -43,21 +46,8 @@
 
     <main class="pages">
       <section class="page active" id="page-room">
-        <div class="host" aria-live="polite">
-          <svg viewBox="0 0 80 80" aria-hidden="true">
-            <circle cx="40" cy="40" r="40" fill="var(--panel2)"/>
-            <path d="M8 80C10 60 26 56 40 56S70 60 72 80Z" fill="#2b1f66"/>
-            <path d="M32 56L40 70L48 56Z" fill="#fff"/>
-            <path d="M33 62L40 66L47 62L47 70L40 66L33 70Z" fill="#ff4f86"/>
-            <circle cx="40" cy="36" r="17" fill="#e8b48c"/>
-            <path d="M22 34C20 14 46 8 58 24C60 28 59 32 58 34C54 26 40 24 22 34Z" fill="#2b1a12"/>
-            <circle cx="34" cy="37" r="2" fill="#2b1a12"/><circle cx="46" cy="37" r="2" fill="#2b1a12"/>
-            <path d="M32 44Q40 52 48 44Z" fill="#fff" stroke="#8a3a2a" stroke-width="1.5"/>
-            <rect x="60" y="48" width="4" height="22" rx="2" fill="#888" transform="rotate(20 62 58)"/><circle cx="66" cy="46" r="5" fill="#ffc53d"/>
-          </svg>
-          <div class="bubble"><div class="who">Dex Marlowe, your host</div><div id="hostline">Welcome to Deadbolt!</div></div>
-        </div>
         <div class="roomwrap" id="roomLabel" role="region">
+          <div class="hostsay" id="hostsay" role="status" aria-live="polite" hidden><span class="who">Dex</span><span class="txt"></span></div>
           <div class="room" id="room"><div class="roominner" id="roominner"></div></div>
           <button class="pan l dim" id="panL" aria-label="Look left">‹</button>
           <button class="pan r" id="panR" aria-label="Look right">›</button>
@@ -76,6 +66,10 @@
           <ul id="notes"></ul>
           <div class="empty" id="notesEmpty">Clues you find will show up here.</div>
         </div>
+        <div class="card" id="hintCard" hidden>
+          <h3>💡 Hints from Dex</h3>
+          <ul id="hintLog" class="hlist"></ul>
+        </div>
       </section>
 
       <section class="page" id="page-rounds">
@@ -87,14 +81,6 @@
         </div>
       </section>
     </main>
-
-    <div class="fabs">
-      <button class="bagfab" id="bagBtn" aria-label="Open the booster bag"><span>🎒</span><b id="bagCount">0</b></button>
-      <button class="fab" id="hintBtn" aria-label="Ask the host for a hint">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
-        <span>Hint<small id="hintSub">−30 sec, −$750</small></span>
-      </button>
-    </div>
 
     <nav class="nav" aria-label="Sections">
       <button class="on" data-tab="room" aria-current="page"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6v15H3v-2h2V3h9v1h5v15h2v2h-4V6h-3zm-4 5v2h2v-2h-2z"/></svg></span>Room</button>
@@ -119,6 +105,10 @@
   <section class="screen scroll" id="collection" hidden></section>
   <section class="screen scroll" id="board" hidden></section>
   <section class="screen scroll" id="end" hidden></section>
+  <div class="cine" id="cine" hidden role="dialog" aria-modal="true" aria-label="Episode briefing">
+    <div class="frame"><div class="grain"></div><div class="ctext" id="cineText"></div></div>
+    <div class="cbar"><span id="cineHint">Tap to skip</span><button class="btn" id="cineBack" hidden>Back</button><button class="btn primary" id="cineBtn" hidden>Begin</button></div>
+  </div>
   <div class="gesture" aria-hidden="true"></div>
 </div>
 <div id="tip" hidden></div>
