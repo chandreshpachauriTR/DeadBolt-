@@ -287,10 +287,10 @@ DB.scenes.push({
 "<g data-hs=\"tome\" id=\"tome\" tabindex=\"0\" role=\"button\" data-label=\"Forbidden tome\" aria-label=\"Forbidden tome on a lectern\"><rect x=\"1020\" y=\"336\" width=\"90\" height=\"100\" fill=\"transparent\"/>" +
  "<path d=\"M1036 436L1046 392H1094L1104 436Z\" fill=\"#4a2f1a\" stroke=\"#2b190d\" stroke-width=\"2\"/><rect x=\"1040\" y=\"378\" width=\"60\" height=\"18\" rx=\"3\" fill=\"#3a1a4a\" stroke=\"#a45bff\" stroke-width=\"2\"/><path d=\"M1046 380L1094 380\" stroke=\"#d9a441\" stroke-width=\"2\"/><circle cx=\"1070\" cy=\"387\" r=\"4\" fill=\"#d9a441\"/>" +
 "</g>" +
-"<g data-hs=\"gate\" id=\"gate\" tabindex=\"0\" role=\"button\" data-label=\"Restricted gate\" aria-label=\"Chained Restricted gate\"><rect x=\"930\" y=\"108\" width=\"100\" height=\"332\" fill=\"transparent\"/>" +
- "<g stroke=\"#23252d\" stroke-width=\"5\"><path d=\"M940 120V440M962 114V440M984 110V440M1006 114V440M1028 120V440\"/><path d=\"M934 124H1034\" stroke-width=\"7\"/></g>" +
- "<g id=\"chain\" stroke=\"#8a8e99\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-dasharray=\"10 5\"><path d=\"M934 250L1034 300\"/><path d=\"M934 300L1034 250\"/></g><g id=\"lockG\"><path d=\"M984 262a14 14 0 1 0 0 28a11 11 0 1 1 0 -28z\" fill=\"#cfd6ff\" stroke=\"#6a74b8\" stroke-width=\"2\"/></g>" +
- "<g id=\"gateOpen\"><path d=\"M930 110L910 130V440L930 440Z\" fill=\"#23252d\" opacity=\".8\"/></g>" +
+"<g data-hs=\"gate\" id=\"gate\" tabindex=\"0\" role=\"button\" data-label=\"Restricted gate\" aria-label=\"Chained Restricted gate\"><rect x=\"930\" y=\"272\" width=\"100\" height=\"168\" fill=\"transparent\"/>" +
+ "<g stroke=\"#23252d\" stroke-width=\"5\"><path d=\"M940 288V440M962 282V440M984 278V440M1006 282V440M1028 288V440\"/><path d=\"M934 292H1034\" stroke-width=\"7\"/></g>" +
+ "<g id=\"chain\" stroke=\"#8a8e99\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\" stroke-dasharray=\"10 5\"><path d=\"M934 330L1034 390\"/><path d=\"M934 390L1034 330\"/></g><g id=\"lockG\" transform=\"translate(0,84)\"><path d=\"M984 262a14 14 0 1 0 0 28a11 11 0 1 1 0 -28z\" fill=\"#cfd6ff\" stroke=\"#6a74b8\" stroke-width=\"2\"/></g>" +
+ "<g id=\"gateOpen\"><path d=\"M930 276L910 296V440L930 440Z\" fill=\"#23252d\" opacity=\".8\"/></g>" +
 "</g>" +
 "<g pointer-events=\"none\">" + candles() + "</g>" +
 "</svg>"
