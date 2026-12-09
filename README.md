@@ -41,3 +41,9 @@ npx cap add android
 npx cap sync android
 npx cap open android
 ```
+
+## Container deploy
+`Dockerfile` serves `www/` with nginx on port **8080** (health check: `/healthz`).
+```bash
+docker build -t deadbolt . && docker run --rm -p 8080:8080 deadbolt
+```
