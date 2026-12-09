@@ -1,0 +1,678 @@
+/* Deadbolt engine: one escape-room run. Scenes are data + small handlers; everything else lives here. */
+(function () {
+"use strict";
+var DB = window.DB, $ = DB.$, $$ = DB.$$, esc = DB.esc, money = DB.money, fmt = DB.fmt, sfx = DB.audio;
+var S = null;                      // the run in progress
+var SLOTS = 6;
+
+/* Crowd Heat: the in-run streak multiplier */
+var HEAT = [1, 1.5, 2, 3];
+var HEAT_NAME = ["Cold crowd", "Warming up", "Hot crowd", "ON FIRE"];
+DB.HEAT = HEAT; DB.HEAT_NAME = HEAT_NAME;
+
+/* Sponsor contracts: each one is a benefit with a catch */
+DB.CONTRACTS = [
+  { id: "standard", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", time: 0, mult: 1, noHints: false, stake: 0 },
+  { id: "chronos", icon: "⌚", name: "Chronos Watches", pro: "+60 seconds on the clock.", con: "Every payout is ×0.8.", time: 60, mult: 0.8, noHints: false, stake: 0 },
+  { id: "highroller", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", time: 0, mult: 1.5, noHints: true, stake: 0 },
+  { id: "double", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", time: 0, mult: 1, noHints: false, stake: 300 }
+];
+
+DB.LINES = {
+  wrong: ["Buzzzz! Not that one, {n}. The pot just got lighter.", "The room says no. The pot says ouch."],
+  hint: ["The producers are whispering in my earpiece. Here's a nudge.", "Fine, fine, a little help from the host. That costs you."],
+  idle: ["Don't be shy, {n}, click something. Anything. The clock is ticking!", "Careful, the pot is draining while you stare at that wall."],
+  min5: ["Five minutes left, folks!"], min2: ["Two minutes. The pot is looking nervous."],
+  min1: ["One minute, {n}! Everybody's on the edge of their seat!"], s30: ["Thirty seconds!"],
+  wrongTool: ["That doesn't seem to work there."],
+  jam: ["The lock jammed! Security needs ten seconds to reset it."],
+  win: ["{n} walks out with the pot in hand! Goodnight, everybody!"],
+  lose: ["Time's up! The room wins tonight. Better luck next episode, {n}."],
+  bank: ["{n} takes the money and walks. Sensible! Boring, but sensible."],
+  fire: ["The crowd is ON FIRE! Don't you dare slow down now!"]
+};
+
+/* ---------- run state ---------- */
+function freshRun(sc, contract, ticket) {
+  var m = DB.meta.get(), extra = contract.time + DB.meta.propTime();
+  var total = sc.time * 1000 + extra * 1000;
+  return {
+    sc: sc, contract: contract, ticket: !!ticket, phase: "play", name: m.name || "Contestant",
+    totalMs: total, msLeft: total, last: Date.now(), playMs: 0, lastClear: 0, pause: 0,
+    hints: 0, free: 0, wrong: 0, held: null, inv: [], notes: [], f: {}, done: {}, seq: {}, hintLv: {},
+    heat: 0, maxHeat: 0, bonus: 0, fails: {}, jam: {}, net: false, assisted: false, boosts: [], usedBreak: false,
+    goldenNow: [], lastAct: Date.now(), said: {}, codeHandler: null, lastFocus: null, queue: [], eagleUntil: 0,
+    potMult: contract.mult * (ticket ? 1.5 : 1), noHints: contract.noHints, banked: 0, offers: 0
+  };
+}
+function cleared() { return Object.keys(S.done).length; }
+function secs() { return Math.max(0, Math.ceil(S.msLeft / 1000)); }
+function pot() {
+  var sc = S.sc, raw = secs() * sc.rate + S.bonus - S.hints * sc.hintCost - S.wrong * sc.wrongCost;
+  return Math.max(0, Math.round(raw * S.potMult));
+}
+function curRound() {
+  var rs = S.sc.rounds, i, r;
+  for (i = 0; i < rs.length; i++) { r = rs[i]; if (!S.done[r.id] && (r.needs || []).every(function (n) { return S.done[n]; })) return r; }
+  for (i = 0; i < rs.length; i++) { if (!S.done[rs[i].id]) return rs[i]; }
+  return rs[rs.length - 1];
+}
+function roundById(id) { return S.sc.rounds.filter(function (r) { return r.id === id; })[0]; }
+
+/* ---------- host ---------- */
+function say(key, raw) {
+  if (!S) return;
+  var L = (S.sc.lines && S.sc.lines[key]) || DB.LINES[key] || [key];
+  var txt = raw || DB.pick(L);
+  txt = txt.replace(/\{n\}/g, S.name);
+  var el = $("#hostline"); el.textContent = txt; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+}
+var toastT = 0;
+function toast(html, kind) {
+  var t = $("#toast"); t.innerHTML = html; t.className = "toast " + (kind || ""); t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2600);
+}
+
+/* ---------- rendering ---------- */
+function renderHud() {
+  if (!S) return;
+  var s = secs();
+  $("#timer").textContent = fmt(s);
+  $("#clockbox").classList.toggle("low", s <= 60 && S.phase === "play");
+  $("#pot").textContent = money(pot());
+  $("#potsub").textContent = S.hints + " hint" + (S.hints === 1 ? "" : "s") + ", " + S.wrong + " miss" + (S.wrong === 1 ? "" : "es");
+  $("#onair").classList.toggle("live", S.phase === "play");
+  var pips = $$("#heat i"); pips.forEach(function (p, i) { p.classList.toggle("on", i < S.heat); });
+  $("#heat").className = "heat h" + S.heat;
+  $("#heatLbl").textContent = HEAT_NAME[S.heat] + (S.heat ? " ×" + HEAT[S.heat] : "");
+  var nb = 0; for (var k in DB.meta.get().boosters) { if (k !== "ticket") nb += DB.meta.get().boosters[k]; }
+  $("#bagCount").textContent = nb; $("#bagBtn").classList.toggle("empty", nb === 0);
+  $("#hintBtn").classList.toggle("off", S.noHints);
+  $("#hintSub").textContent = S.noHints ? "gagged by sponsor" : "−" + S.sc.hintTime + " sec, −" + money(S.sc.hintCost * S.potMult);
+}
+function renderBulbs() {
+  var b = $("#bulbs"); b.innerHTML = ""; var ul = $("#rounds"); ul.innerHTML = "";
+  S.sc.rounds.forEach(function (r, i) {
+    var d = document.createElement("i"); if (S.done[r.id]) d.className = "on"; b.appendChild(d);
+    var li = document.createElement("li"); li.className = S.done[r.id] ? "done" : "";
+    li.textContent = S.done[r.id] ? r.name : "Round " + (i + 1) + ": not yet cleared"; ul.appendChild(li);
+  });
+  var gn = DB.meta.goldenCount(S.sc.id);
+  $("#goldenLine").textContent = "Golden Bolts hidden in this set: " + gn + " / " + S.sc.secrets.length + " found" + (gn < S.sc.secrets.length ? ". Look for a glint." : ". Set complete!");
+}
+function itemName(it) { return typeof it.name === "function" ? it.name(G) : it.name; }
+function itemDesc(it) { return typeof it.desc === "function" ? it.desc(G) : it.desc; }
+function renderInv() {
+  var inv = $("#inv"); inv.innerHTML = "";
+  for (var i = 0; i < SLOTS; i++) {
+    var id = S.inv[i], b = document.createElement("button");
+    b.className = "slot" + (id ? " full" : "") + (id && S.held === id ? " sel" : "");
+    if (id) {
+      var it = S.sc.items[id]; b.textContent = it.icon; b.title = itemName(it);
+      b.setAttribute("aria-label", itemName(it) + (S.held === id ? " (held)" : ""));
+      b.setAttribute("aria-pressed", S.held === id ? "true" : "false");
+      b.addEventListener("click", (function (x) { return function () { slotClick(x); }; })(id));
+    } else { b.disabled = true; b.setAttribute("aria-label", "Empty slot"); }
+    inv.appendChild(b);
+  }
+  var h = $("#held");
+  if (!S.held) h.innerHTML = "<span class=\"tip\">Select an item to hold it, then tap something in the room.</span>";
+  else {
+    var it2 = S.sc.items[S.held], html = "<b>" + esc(itemName(it2)) + "</b>";
+    if (it2.text) html += "<div class=\"poem\"></div>"; else html += "<div>" + esc(itemDesc(it2)) + "</div>";
+    html += "<div class=\"tip\">Holding. Tap it again to put it away.</div>";
+    h.innerHTML = html; if (it2.text) h.querySelector(".poem").textContent = it2.text;
+  }
+  var rv = !!(S.sc.reveal && S.sc.reveal(G));
+  $("#room").classList.toggle("uvmode", rv);
+  $("#room").style.cursor = (S.held && !rv) ? "copy" : "";
+}
+var curTab = "room";
+function renderNotes(newest) {
+  var ul = $("#notes"); ul.innerHTML = "";
+  S.notes.forEach(function (n, i) {
+    var li = document.createElement("li"); li.textContent = n; if (newest && i === S.notes.length - 1) li.className = "new"; ul.appendChild(li);
+  });
+  $("#notesEmpty").hidden = S.notes.length > 0;
+  if (newest && curTab !== "notes") $("#notesBadge").hidden = false;
+}
+
+/* ---------- modal ---------- */
+function openModal(title, html, btns, opts) {
+  opts = opts || {};
+  S.codeHandler = null;                       // a replaced puzzle modal must not keep eating keystrokes
+  S.lastFocus = document.activeElement;
+  $("#mt").textContent = title; $("#mb").innerHTML = html;
+  var bar = $("#mbtn"); bar.innerHTML = "";
+  (btns || [{ label: "Close" }]).forEach(function (b) {
+    var e = document.createElement("button"); e.className = "btn" + (b.primary ? " primary" : ""); e.textContent = b.label;
+    if (b.disabled) e.disabled = true;
+    e.addEventListener("click", function () { closeModal(); if (b.fn) b.fn(); });
+    bar.appendChild(e);
+  });
+  S.modalPause = !!opts.pause; if (opts.pause) S.pause++;
+  $("#modal").hidden = false;
+  var first = bar.querySelector("button:not([disabled])"); if (first) first.focus();
+}
+function closeModal() {
+  if (!S) return;
+  if (S.modalPause) { S.pause = Math.max(0, S.pause - 1); S.modalPause = false; S.last = Date.now(); }
+  $("#modal").hidden = true; S.codeHandler = null;
+  if (S.lastFocus && S.lastFocus.focus && document.contains(S.lastFocus)) { try { S.lastFocus.focus(); } catch (e) { /* ignore */ } }
+  setTimeout(flushQueue, 60);
+}
+function modalOpen() { return !$("#modal").hidden; }
+function queue(fn) { S.queue.push(fn); if (!modalOpen()) setTimeout(flushQueue, 60); }
+function flushQueue() { if (!S || modalOpen() || !S.queue.length || S.phase !== "play") return; S.queue.shift()(); }
+
+function examine(title, text, note) { sfx.click(); openModal(title, "<p>" + esc(text) + "</p>"); if (note) addNote(note); }
+function lootModal(title, intro, item, after) {
+  var it = S.sc.items[item];
+  openModal(title, "<p>" + esc(intro) + "</p><div class=\"loot\"><span>" + it.icon + "</span><div><b>" + esc(itemName(it)) + "</b><br>Added to your inventory.</div></div>", [{ label: "Nice", primary: true, fn: after }]);
+}
+
+/* ---------- state helpers used by scenes ---------- */
+function addNote(t) { if (S.notes.indexOf(t) < 0) { S.notes.push(t); renderNotes(true); } }
+function giveItem(id) { if (S.inv.indexOf(id) < 0) S.inv.push(id); renderInv(); }
+function takeItem(id) { S.inv = S.inv.filter(function (x) { return x !== id; }); if (S.held === id) S.held = null; renderInv(); }
+function touch() { S.lastAct = Date.now(); }
+
+/* A wrong guess: costs pot and Heat, three in a row jams that lock for ten seconds. Returns true when jammed. */
+function wrong(id) {
+  if (S.net) { S.net = false; sfx.bad(); say(null, "The Safety Net catches that one. No charge, no Heat lost."); toast("🕸️ Safety Net used", "good"); return false; }
+  S.wrong++; S.heat = Math.max(0, S.heat - 1); sfx.bad(); sfx.buzz(80);
+  S.fails[id] = (S.fails[id] || 0) + 1; var jammed = false;
+  if (S.fails[id] >= 3) { S.jam[id] = Date.now() + 10000; S.fails[id] = 0; jammed = true; say("jam"); }
+  else say("wrong");
+  renderHud(); return jammed;
+}
+function jamLeft(id) { return Math.max(0, Math.ceil(((S.jam[id] || 0) - Date.now()) / 1000)); }
+function checkJam(title, id) {
+  var j = jamLeft(id); if (!j) return false;
+  examine(title, "Jammed! Security is resetting it. Try again in " + j + " second" + (j === 1 ? "" : "s") + ".");
+  return true;
+}
+function wrongTool() { say("wrongTool"); sfx.bad(); }
+
+function cheer(key) { sfx.good(); sfx.buzz(30); if (key) say(key); renderBulbs(); renderHud(); }
+
+/* Clearing a round pays a bonus multiplied by crowd Heat, then maybe the Banker calls. */
+function clearRound(id, key, silent) {
+  if (S.done[id]) return;
+  var r = roundById(id); S.done[id] = 1;
+  var since = (S.playMs - S.lastClear) / 1000; S.lastClear = S.playMs;
+  var before = S.heat;
+  if (since <= (r.par || 90)) S.heat = Math.min(3, S.heat + 1);
+  else if (since > (r.par || 90) * 2.2) S.heat = Math.max(0, S.heat - 1);
+  S.maxHeat = Math.max(S.maxHeat, S.heat);
+  var pay = Math.round(S.sc.roundBonus * HEAT[S.heat]); S.bonus += pay;
+  cheer(key);
+  var msg = "+" + money(pay * S.potMult) + (S.heat > 1 ? " · crowd ×" + HEAT[S.heat] : "");
+  toast("✅ " + esc(r.name) + "<br><b>" + msg + "</b>" + (S.heat > before ? "<br>🔥 Heat rises!" : S.heat < before ? "<br>❄️ The crowd cools off." : ""), S.heat > before ? "fire" : "good");
+  if (S.heat === 3 && before < 3) setTimeout(function () { say("fire"); }, 1400);
+  if (r.final) { setTimeout(function () { endRun("win"); }, 700); return; }
+  var left = S.sc.rounds.length - cleared();
+  if (cleared() >= Math.ceil(S.sc.rounds.length / 2) && left > 0) queue(bankerCall);
+}
+
+/* ---------- puzzle primitives ---------- */
+function codeModal(o) {
+  if (checkJam(o.title, o.id || o.title)) return;
+  var mode = o.mode || "digits", ans = (typeof o.answer === "string") ? o.answer.split("") : o.answer, val = [];
+  var keys;
+  if (mode === "digits") keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "Enter"];
+  else if (mode === "arrows") keys = ["↑", "→", "↓", "←", "⌫", "Enter"];
+  else keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").concat(["⌫", "Enter"]);
+  var padCls = mode === "letters" ? "pad letters" : mode === "arrows" ? "pad arrows" : "pad";
+  var html = "<p>" + esc(o.intro) + "</p><div class=\"codes " + mode + "\" id=\"codes\">" + new Array(ans.length + 1).join("<span></span>") + "</div><div class=\"" + padCls + "\">" +
+    keys.map(function (k) { return "<button data-k=\"" + k + "\"" + (k === "Enter" ? " class=\"go\"" : "") + ">" + k + "</button>"; }).join("") + "</div>";
+  openModal(o.title, html, [{ label: "Step away" }]);
+  var spans = $("#codes").querySelectorAll("span");
+  function draw() { for (var i = 0; i < spans.length; i++) spans[i].textContent = val[i] || ""; }
+  function submit() {
+    if (val.length < ans.length) return;
+    if (val.join("") === ans.join("")) { closeModal(); o.onOk(); }
+    else {
+      var jam = wrong(o.id || o.title); var c = $("#codes"); if (c) { c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake"); }
+      val = []; draw();
+      if (jam) setTimeout(function () { closeModal(); }, 500);
+    }
+  }
+  S.codeHandler = function (k) {
+    var up = String(k).toUpperCase();
+    if (k === "⌫" || k === "Backspace") val.pop();
+    else if (k === "Enter") { submit(); return; }
+    else if (keys.indexOf(up) >= 0 && up.length === 1 && val.length < ans.length) { val.push(up); sfx.click(); }
+    draw();
+    if (val.length === ans.length && k !== "⌫" && k !== "Backspace") setTimeout(submit, 180);
+  };
+  $("#mb").querySelectorAll(".pad button").forEach(function (b) {
+    b.addEventListener("click", function () { if (S.codeHandler) S.codeHandler(b.getAttribute("data-k")); });
+  });
+}
+
+function wheelsModal(o) {
+  if (checkJam(o.title, o.id || o.title)) return;
+  var idx = o.options.map(function () { return 0; });
+  var html = "<p>" + esc(o.intro) + "</p><div class=\"wheels\">" + o.options.map(function (opts, i) {
+    return "<div class=\"wheel\"><button data-w=\"" + i + "\" data-d=\"-1\" aria-label=\"Previous\">▲</button><div class=\"wv\" id=\"wv" + i + "\"></div><button data-w=\"" + i + "\" data-d=\"1\" aria-label=\"Next\">▼</button></div>";
+  }).join("") + "</div>";
+  openModal(o.title, html, [{ label: "Step away" }, { label: o.go || "Try it", primary: true, fn: function () { /* replaced below */ } }]);
+  var bar = $("#mbtn"), tryBtn = bar.querySelectorAll("button")[1];
+  var fresh = tryBtn.cloneNode(true); tryBtn.parentNode.replaceChild(fresh, tryBtn);
+  function draw() { o.options.forEach(function (opts, i) { $("#wv" + i).textContent = opts[idx[i]]; }); }
+  draw();
+  $$(".wheel button", $("#mb")).forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = +b.getAttribute("data-w"), d = +b.getAttribute("data-d"), n = o.options[i].length;
+      idx[i] = (idx[i] + d + n) % n; sfx.click(); draw();
+    });
+  });
+  fresh.addEventListener("click", function () {
+    var ok = o.options.every(function (opts, i) { return String(opts[idx[i]]) === String(o.answer[i]); });
+    if (ok) { closeModal(); o.onOk(); }
+    else {
+      var jam = wrong(o.id || o.title); var w = $(".wheels"); if (w) { w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); }
+      if (jam) setTimeout(closeModal, 500);
+    }
+  });
+}
+
+function togglesModal(o) {
+  if (checkJam(o.title, o.id || o.title)) return;
+  var st = o.labels.map(function () { return false; });
+  var html = "<p>" + esc(o.intro) + "</p><div class=\"toggles\">" + o.labels.map(function (l, i) {
+    return "<button class=\"tg\" data-t=\"" + i + "\" aria-pressed=\"false\"><span class=\"knob\"></span><b>" + esc(l) + "</b><em>CLOSED</em></button>";
+  }).join("") + "</div>";
+  openModal(o.title, html, [{ label: "Step away" }, { label: o.go || "Open the valves", primary: true }]);
+  var bar = $("#mbtn"), tryBtn = bar.querySelectorAll("button")[1];
+  var fresh = tryBtn.cloneNode(true); tryBtn.parentNode.replaceChild(fresh, tryBtn);
+  $$(".tg", $("#mb")).forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = +b.getAttribute("data-t"); st[i] = !st[i]; sfx.click();
+      b.setAttribute("aria-pressed", String(st[i])); b.querySelector("em").textContent = st[i] ? "OPEN" : "CLOSED";
+    });
+  });
+  fresh.addEventListener("click", function () {
+    var ok = st.every(function (v, i) { return v === o.answer[i]; });
+    if (ok) { closeModal(); o.onOk(); }
+    else {
+      var jam = wrong(o.id || o.title); var w = $(".toggles"); if (w) { w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); }
+      if (jam) setTimeout(closeModal, 500);
+    }
+  });
+}
+
+function choiceModal(o) {
+  if (checkJam(o.title, o.id || o.title)) return;
+  var html = "<p class=\"riddle\"></p><div class=\"choices\">" + o.options.map(function (t, i) { return "<button class=\"ch\" data-c=\"" + i + "\">" + esc(t) + "</button>"; }).join("") + "</div>";
+  openModal(o.title, html, [{ label: "Step away" }]);
+  $("#mb .riddle").textContent = o.intro;
+  $$(".ch", $("#mb")).forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = +b.getAttribute("data-c");
+      if (i === o.answer) { closeModal(); o.onOk(); }
+      else {
+        var jam = wrong(o.id || o.title); b.disabled = true; b.classList.add("bad");
+        if (jam) setTimeout(closeModal, 500);
+      }
+    });
+  });
+}
+
+function quantModal(o) {
+  if (checkJam(o.title, o.id || o.title)) return;
+  var q = o.rows.map(function () { return 0; });
+  var html = "<p>" + esc(o.intro) + "</p><div class=\"quants\">" + o.rows.map(function (r, i) {
+    return "<div class=\"qrow\"><span class=\"qi\">" + r.icon + "</span><b>" + esc(r.label) + "</b><button data-q=\"" + i + "\" data-d=\"-1\" aria-label=\"Less " + esc(r.label) + "\">−</button><em id=\"qv" + i + "\">0</em><button data-q=\"" + i + "\" data-d=\"1\" aria-label=\"More " + esc(r.label) + "\">+</button></div>";
+  }).join("") + "</div>";
+  openModal(o.title, html, [{ label: "Step away" }, { label: o.go || "Brew", primary: true }]);
+  var bar = $("#mbtn"), tryBtn = bar.querySelectorAll("button")[1];
+  var fresh = tryBtn.cloneNode(true); tryBtn.parentNode.replaceChild(fresh, tryBtn);
+  $$(".qrow button", $("#mb")).forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = +b.getAttribute("data-q"), d = +b.getAttribute("data-d");
+      q[i] = Math.max(0, Math.min(6, q[i] + d)); $("#qv" + i).textContent = q[i]; sfx.click();
+    });
+  });
+  fresh.addEventListener("click", function () {
+    var ok = q.every(function (v, i) { return v === o.answer[i]; });
+    if (ok) { closeModal(); o.onOk(); }
+    else {
+      var jam = wrong(o.id || o.title); var w = $(".quants"); if (w) { w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake"); }
+      q = q.map(function () { return 0; }); o.rows.forEach(function (r, i) { $("#qv" + i).textContent = 0; });
+      if (jam) setTimeout(closeModal, 500);
+    }
+  });
+}
+
+/* tap-in-order puzzle (books, bottles, lanterns...) */
+function sequence(name, order, pickedId, o) {
+  if (jamLeft(name)) { examine(o.title || "Jammed", "Jammed! Try again in " + jamLeft(name) + " seconds."); return; }
+  var sq = S.seq[name] = S.seq[name] || [], want = order[sq.length];
+  if (pickedId === want) {
+    sq.push(pickedId); sfx.good(); sfx.buzz(20);
+    if (o.onPick) o.onPick(pickedId, sq.length);
+    if (sq.length === order.length) o.onDone(); else say(null, o.okLine || "That's right. Keep going!");
+  } else {
+    var jam = wrong(name); S.seq[name] = [];
+    if (o.onReset) o.onReset();
+    say(null, o.resetLine || DB.pick(DB.LINES.wrong));
+    if (jam) say("jam");
+  }
+}
+
+/* ---------- the API scenes talk to ---------- */
+var G = {
+  get S() { return S; },
+  flag: function (k) { return !!S.f[k]; },
+  set: function (k, v) { S.f[k] = (v === undefined ? true : v); renderInv(); },
+  held: function () { return S.held; },
+  has: function (id) { return S.inv.indexOf(id) >= 0; },
+  done: function (id) { return !!S.done[id]; },
+  say: say, examine: examine, note: addNote, give: giveItem, take: takeItem, loot: lootModal, modal: openModal, close: closeModal,
+  code: codeModal, wheels: wheelsModal, toggles: togglesModal, choice: choiceModal, quant: quantModal, sequence: sequence,
+  clear: clearRound, wrong: wrong, wrongTool: wrongTool, cheer: cheer, toast: toast, renderInv: renderInv,
+  svg: function (id) { return $("#" + id); },
+  show: function (id) { var e = $("#" + id); if (e) e.removeAttribute("display"); },
+  hide: function (id) { var e = $("#" + id); if (e) e.setAttribute("display", "none"); },
+  attr: function (id, k, v) { var e = $("#" + id); if (e) e.setAttribute(k, v); },
+  shake: function (sel) { var g = $(sel); if (g) { g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake"); } },
+  need: function (flag, msg, title) { if (S.f[flag]) return true; examine(title || "Out of reach", msg); return false; },
+  tone: function (i) { sfx.note(i); },
+  uvMove: null
+};
+
+/* ---------- inventory + hotspot handling ---------- */
+function slotClick(id) {
+  if (S.phase !== "play") return;
+  touch(); sfx.click();
+  if (S.held && S.held !== id) {
+    var pair = [S.held, id].sort().join("+"), fn = S.sc.combos && S.sc.combos[pair];
+    if (fn) { fn(G); return; }
+    say(null, "Those two don't fit together, " + S.name + "."); return;
+  }
+  S.held = (S.held === id) ? null : id; renderInv();
+}
+
+function act(id) {
+  if (S.phase !== "play") return;
+  touch();
+  if (id.indexOf("secret:") === 0) return findSecret(id.slice(7));
+  var fn = S.sc.on[id] || S.sc.on[id.split(":")[0] + ":*"]; if (fn) fn(G, S.held, id);
+}
+
+function findSecret(sid) {
+  var m = DB.meta.get(), key = S.sc.id + ":" + sid, sec = S.sc.secrets.filter(function (s) { return s.id === sid; })[0];
+  if (m.golden[key]) return;
+  m.golden[key] = DB.meta.today(); m.bolts += DB.COSTS.collectBolt; S.goldenNow.push(sid);
+  DB.meta.commit();
+  var el = document.querySelector("[data-hs=\"secret:" + sid + "\"]"); if (el) el.setAttribute("display", "none");
+  sfx.reveal("rare"); sfx.buzz(40);
+  var n = DB.meta.goldenCount(S.sc.id), tot = S.sc.secrets.length;
+  openModal("✨ Golden Bolt found!", "<p>" + esc(sec.text) + "</p><div class=\"loot\"><span>🔩</span><div><b>Golden Bolt " + n + " / " + tot + "</b><br>+" + DB.COSTS.collectBolt + " Bolts" + (n === tot ? ". Set complete!" : "") + "</div></div>", [{ label: "Sweet", primary: true }]);
+  renderBulbs();
+}
+
+/* ---------- the Banker: the big risk-or-reward hook ---------- */
+function bankerOffer() {
+  var share = Math.min(0.9, 0.30 + 0.09 * cleared());
+  return Math.round(pot() * share);
+}
+function bankerCall() {
+  if (!S || S.phase !== "play") return;
+  S.offers++;
+  var offer = bankerOffer(), p = pot(), left = S.sc.rounds.length - cleared();
+  sfx.reveal("rare");
+  openModal("📞 The Banker is calling",
+    "<p>The clock is frozen while you decide. The Banker is offering you cash to walk out <i>right now</i>.</p>" +
+    "<div class=\"offer\"><span>Banker's offer</span><b>" + money(offer) + "</b></div>" +
+    "<p class=\"small\">Pot now " + money(p) + " · " + left + " round" + (left === 1 ? "" : "s") + " to go. Escape and you keep the pot plus the " + money(Math.round(S.sc.escapeBonus * S.potMult)) + " escape bonus, a medal and a crate. Take the offer and you get none of those. Run out of time and you leave with scraps.</p>",
+    [{ label: "Keep playing" }, { label: "Take " + money(offer), primary: true, fn: function () { S.banked = offer; endRun("bank"); } }],
+    { pause: true });
+}
+
+/* ---------- hints + boosters ---------- */
+function hint(free) {
+  if (!S || S.phase !== "play") return;
+  touch();
+  if (S.noHints && !free) { toast("🎩 Gilt & Co. gagged the host tonight. No hints.", "bad"); sfx.bad(); return; }
+  var r = curRound(), hs = typeof r.hints === "function" ? r.hints(G) : { k: "", list: r.hints };
+  var hkey = r.id + hs.k, lv = S.hintLv[hkey] || 0;
+  S.hintLv[hkey] = Math.min(lv + 1, 2);
+  if (free) S.free++;
+  else { S.hints++; S.msLeft = Math.max(0, S.msLeft - S.sc.hintTime * 1000); S.heat = Math.max(0, S.heat - 2); }
+  sfx.click(); renderHud();
+  say("hint"); setTimeout(function () { say(null, hs.list[lv]); }, 700);
+}
+
+function openBag() {
+  if (!S || S.phase !== "play") return;
+  var b = DB.meta.get().boosters, ids = ["eagle", "net", "minute", "whisper"];
+  var html = "<p>Boosters are lifelines, but using one marks the run <b>Assisted</b>, which caps your medal at Silver. You hold up to " + DB.BOOSTER_CAP + " of each.</p><div class=\"bag\">" +
+    ids.map(function (id) {
+      var d = DB.BOOSTERS[id], n = b[id] || 0, dis = (n < 1 || (id === "whisper" && S.noHints));
+      return "<button class=\"bagrow\" data-b=\"" + id + "\"" + (dis ? " disabled" : "") + "><span class=\"qi\">" + d.icon + "</span><span><b>" + d.name + "</b><small>" + d.desc + "</small></span><em>×" + n + "</em></button>";
+    }).join("") + "</div>";
+  openModal("Booster bag", html, [{ label: "Close" }]);
+  $$(".bagrow", $("#mb")).forEach(function (btn) { btn.addEventListener("click", function () { useBooster(btn.getAttribute("data-b")); }); });
+}
+function useBooster(id) {
+  if (!DB.meta.useBooster(id)) return;
+  closeModal(); S.assisted = true; S.boosts.push(id); sfx.good();
+  if (id === "eagle") { S.eagleUntil = Date.now() + 8000; $("#room").classList.add("eagle"); setTimeout(function () { $("#room").classList.remove("eagle"); }, 8000); toast("👁️ Eagle Eye: everything tappable is glowing", "good"); }
+  else if (id === "net") { S.net = true; toast("🕸️ Safety Net armed: your next miss is free", "good"); }
+  else if (id === "minute") { S.msLeft += 60000; S.totalMs += 60000; toast("⏱️ +60 seconds", "good"); }
+  else if (id === "whisper") { hint(true); }
+  renderHud();
+}
+
+/* ---------- start / end ---------- */
+function buildRoom() {
+  var sc = S.sc, inner = $("#roominner"), m = DB.meta.get();
+  var secrets = sc.secrets.map(function (s) {
+    if (m.golden[sc.id + ":" + s.id]) return "";
+    return "<g class=\"glint\" data-hs=\"secret:" + s.id + "\" tabindex=\"0\" role=\"button\" data-label=\"Something glints\" aria-label=\"Something glints\"><circle cx=\"" + s.x + "\" cy=\"" + s.y + "\" r=\"18\" fill=\"transparent\"/><path class=\"gs\" transform=\"translate(" + s.x + "," + s.y + ")\" d=\"M0-9L2.5-2.5L9 0L2.5 2.5L0 9L-2.5 2.5L-9 0L-2.5-2.5Z\" fill=\"#ffd447\"/></g>";
+  }).join("");
+  var svg = sc.svg.replace(/<\/svg>\s*$/, secrets + "</svg>");
+  inner.innerHTML = svg + "<div class=\"uv\" id=\"uv\"></div>";
+  inner.style.minWidth = Math.max(520, Math.round(sc.W * 0.7)) + "px";
+  $("#room").style.setProperty("--uvc", sc.revealColor || "20,0,60");
+  $("#room").scrollLeft = 0;
+}
+
+function startRun(scId, contractId, ticket) {
+  var sc = DB.sceneById(scId), contract = DB.CONTRACTS.filter(function (c) { return c.id === contractId; })[0] || DB.CONTRACTS[0];
+  var m = DB.meta.get();
+  if (contract.stake) { if (!DB.meta.spend(contract.stake)) return false; }
+  if (ticket) { if (!DB.meta.useBooster("ticket")) ticket = false; }
+  S = freshRun(sc, contract, ticket);
+  var ep = DB.meta.ep(sc.id); ep.plays++; m.stats.runs++; DB.meta.commit();
+  S.spotlight = DB.meta.spotlightAvailable(sc.id);
+  DB.audio.ensure();
+  document.body.setAttribute("data-scene", sc.id);
+  $("#sceneTitle").textContent = sc.title;
+  buildRoom();
+  if (sc.init) sc.init(G);
+  $("#roomLabel").setAttribute("aria-label", sc.title);
+  curTab = "room"; setTab("room");
+  $("#notesBadge").hidden = true;
+  $("#modal").hidden = true;
+  ["#lobby", "#contract", "#end", "#crateScreen", "#collection", "#rules"].forEach(function (s) { $(s).hidden = true; });
+  $("#game").hidden = false; $("#hostline").textContent = "";
+  renderBulbs(); renderInv(); renderNotes(); renderHud();
+  say("start"); sfx.good();
+  return true;
+}
+
+function setTab(t) {
+  curTab = t;
+  $$(".nav button").forEach(function (x) { var on = x.getAttribute("data-tab") === t; x.classList.toggle("on", on); x.setAttribute("aria-current", on ? "page" : "false"); });
+  $$(".page").forEach(function (p) { p.classList.toggle("active", p.id === "page-" + t); });
+  if (t === "notes") $("#notesBadge").hidden = true;
+}
+
+function medalFor(win) {
+  if (!win) return "none";
+  var frac = S.msLeft / S.totalMs, m = frac > 0.5 ? "gold" : frac > 0.25 ? "silver" : "bronze";
+  if (m === "gold" && S.hints === 0 && S.wrong === 0 && !S.assisted) m = "platinum";
+  if (S.assisted && DB.MEDALS[m].rank > 2) m = "silver";
+  return m;
+}
+
+/* Pay out everything for the run and describe it for the results screen. */
+function settle(outcome) {
+  var sc = S.sc, m = DB.meta.get(), ep = DB.meta.ep(sc.id), win = outcome === "win", bank = outcome === "bank";
+  var medal = medalFor(win), md = DB.MEDALS[medal];
+  var prize = win ? pot() + Math.round(sc.escapeBonus * S.potMult) : bank ? S.banked : cleared() * sc.consolation;
+  var bolts = win ? Math.round(prize / (sc.rate * 8)) + md.bolts : bank ? Math.round(prize / (sc.rate * 12)) : cleared() * 15;   // scaled per episode so late sets don't inflate the economy
+  var fame = win ? Math.floor(prize / 100) + md.fame : bank ? Math.floor(prize / 200) : cleared() * 5;
+  var crates = 0, lines = [], firstClear = win && ep.escapes === 0;
+  if (S.spotlight && win) { lines.push({ icon: "🔦", text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
+  if (win) {
+    crates = 1; if (md.rank >= 3) crates++; if (md.rank >= 4) crates++; if (firstClear) crates++;
+    ep.escapes++; m.stats.escapes++;
+    if (prize > ep.best) ep.best = prize;
+    var used = Math.round((S.totalMs - S.msLeft) / 1000); if (!ep.fastest || used < ep.fastest) ep.fastest = used;
+    if (md.rank > DB.MEDALS[ep.medal].rank) ep.medal = medal;
+    if (DB.meta.goldenCount(sc.id) === sc.secrets.length && md.rank >= 3 && !ep.directors) { ep.directors = true; crates++; lines.push({ icon: "🎬", text: "Director's Cut: every Golden Bolt + Gold or better", v: "+1 crate" }); }
+  } else if (bank) m.stats.banked++;
+  if (S.contract.stake) {
+    if (win && md.rank >= 2) { bolts += S.contract.stake * 3; lines.push({ icon: "🎲", text: "Double or Nothing paid off", v: "+" + S.contract.stake * 3 }); }
+    else lines.push({ icon: "🎲", text: "Double or Nothing: stake lost", v: "−" + S.contract.stake });
+  }
+  m.bolts += bolts; m.crates += crates;
+  var ups = DB.meta.addFame(fame);
+  DB.meta.commit();
+  return { outcome: outcome, medal: medal, prize: prize, bolts: bolts, fame: fame, crates: crates, ups: ups, lines: lines, firstClear: firstClear,
+    used: Math.round((S.totalMs - S.msLeft) / 1000), hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
+    maxHeat: S.maxHeat, golden: S.goldenNow.length, assisted: S.assisted, left: S.sc.rounds.length - cleared(), sc: sc, offers: S.offers };
+}
+
+function endRun(outcome) {
+  if (!S || S.phase === "over") return;
+  S.phase = "over";
+  var win = outcome === "win";
+  renderHud();
+  if (win) { sfx.win(); sfx.buzz([60, 40, 120]); } else if (outcome === "lose") sfx.lose(); else sfx.good();
+  say(win ? "win" : outcome === "bank" ? "bank" : "lose");
+  var res = settle(outcome); res.host = $("#hostline").textContent;
+  setTimeout(function () {
+    $("#modal").hidden = true;
+    S.pause = 0; DB.ui.showEnd(res);
+  }, win ? 900 : 600);
+}
+
+/* Time ran out: the Commercial Break offers a paid continue, once per run. */
+function timeUp() {
+  if (S.usedBreak) { endRun("lose"); return; }
+  S.phase = "break";
+  var cost = 300 + 100 * S.sc.num, m = DB.meta.get(), left = S.sc.rounds.length - cleared();
+  sfx.lose();
+  S.modalPause = false;
+  openModal("📺 Commercial break!",
+    "<p>The clock hit zero, but the director waves from the booth. The show is running long and the sponsors are nervous.</p>" +
+    "<div class=\"offer\"><span>Buy 90 more seconds</span><b>" + cost + " 🔩</b></div>" +
+    "<p class=\"small\">You are " + left + " round" + (left === 1 ? "" : "s") + " from freedom and hold " + m.bolts + " Bolts. One break per run, and it marks the run Assisted.</p>",
+    [{ label: "Walk away", fn: function () { endRun("lose"); } },
+     { label: cost + " Bolts: 90 more seconds", primary: true, disabled: m.bolts < cost, fn: function () {
+        if (!DB.meta.spend(cost)) { endRun("lose"); return; }
+        S.usedBreak = true; S.assisted = true; S.msLeft = 90000; S.totalMs += 90000; S.phase = "play"; S.last = Date.now();
+        sfx.good(); say(null, "And we're BACK! Ninety bonus seconds, " + S.name + ". Don't waste them.");
+        renderHud();
+     } }], {});
+}
+
+/* ---------- loop ---------- */
+setInterval(function () {
+  if (!S || S.phase !== "play") return;
+  var now = Date.now(), dt = now - S.last; S.last = now;
+  if (S.pause > 0 || document.hidden) return;
+  dt = Math.min(dt, 1000);
+  S.msLeft -= dt; S.playMs += dt;
+  var s = secs();
+  if (s <= 10 && s > 0 && S.__lt !== s) sfx.tick();
+  S.__lt = s;
+  [[300, "min5"], [120, "min2"], [60, "min1"], [30, "s30"]].forEach(function (m) {
+    if (s <= m[0] && !S.said[m[1]]) { S.said[m[1]] = 1; if (s > m[0] - 5) say(m[1]); }
+  });
+  if (now - S.lastAct > 50000) { S.lastAct = now; say("idle"); }
+  renderHud();
+  if (S.msLeft <= 0) { S.msLeft = 0; renderHud(); timeUp(); }
+}, 250);
+
+document.addEventListener("visibilitychange", function () { if (S && !document.hidden) S.last = Date.now(); });
+
+/* ---------- wiring (called once by main.js) ---------- */
+function wire() {
+  var room = $("#room"), tip = $("#tip"), uv = $("#uv");
+  function moveUV(e) {
+    var u = $(".uv", room); if (!u) return; var r = u.getBoundingClientRect();
+    u.style.setProperty("--x", (e.clientX - r.left) + "px"); u.style.setProperty("--y", (e.clientY - r.top) + "px");
+  }
+  room.addEventListener("click", function (e) {
+    if (!S) return;
+    var t = e.target.closest && e.target.closest("[data-hs]"); if (!t) return;
+    e.stopPropagation(); act(t.getAttribute("data-hs"));
+  });
+  room.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var t = e.target.closest && e.target.closest("[data-hs]"); if (!t) return;
+    e.preventDefault(); act(t.getAttribute("data-hs"));
+  });
+  room.addEventListener("pointermove", function (e) {
+    moveUV(e);
+    var t = e.target.closest ? e.target.closest("[data-label]") : null;
+    if (t && S && S.phase === "play" && e.pointerType === "mouse") {
+      var lab = t.getAttribute("data-label"); if (S.sc.label) lab = S.sc.label(t.getAttribute("data-hs"), lab, G) || lab;
+      tip.textContent = lab; tip.hidden = false; tip.style.left = e.clientX + "px"; tip.style.top = e.clientY + "px";
+    } else tip.hidden = true;
+  });
+  room.addEventListener("pointerleave", function () { tip.hidden = true; });
+  room.addEventListener("pointerdown", moveUV);
+  $("#panL").addEventListener("click", function () { room.scrollBy({ left: -280, behavior: "smooth" }); sfx.click(); });
+  $("#panR").addEventListener("click", function () { room.scrollBy({ left: 280, behavior: "smooth" }); sfx.click(); });
+  room.addEventListener("scroll", function () {
+    var max = room.scrollWidth - room.clientWidth;
+    $("#panL").classList.toggle("dim", room.scrollLeft < 8); $("#panR").classList.toggle("dim", room.scrollLeft > max - 8);
+  });
+
+  $("#hintBtn").addEventListener("click", function () { hint(false); });
+  $("#bagBtn").addEventListener("click", openBag);
+  $("#muteBtn").addEventListener("click", function () {
+    var m = DB.meta.get(); m.muted = !m.muted; DB.meta.commit();
+    this.textContent = m.muted ? "🔇" : "🔊"; this.setAttribute("aria-label", m.muted ? "Sound off" : "Sound on"); this.setAttribute("aria-pressed", String(m.muted));
+    if (!m.muted) { sfx.ensure(); sfx.click(); }
+  });
+  $("#menuBtn").addEventListener("click", function () {
+    if (!S || S.phase !== "play") return;
+    openModal("Paused", "<p>The clock is stopped. The host is chewing on a croissant.</p>", [
+      { label: "Resume", primary: true },
+      { label: "Rules", fn: function () { DB.ui.showRules(true); } },
+      { label: "Quit episode", fn: function () { quit(); } }], { pause: true });
+  });
+  $$(".nav button").forEach(function (b) { b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); sfx.click(); }); });
+  document.addEventListener("keydown", function (e) {
+    if (!S || $("#modal").hidden) return;
+    if (e.key === "Escape") { closeModal(); return; }
+    if (S.codeHandler) {
+      if (/^[a-zA-Z0-9]$/.test(e.key) || e.key === "Backspace" || e.key === "Enter") {
+        if (e.key === "Enter" && document.activeElement && document.activeElement.tagName === "BUTTON") return;
+        e.preventDefault(); S.codeHandler(e.key);
+      }
+    }
+  });
+}
+
+function quit() {
+  if (!S) return;
+  S.phase = "over"; S.pause = 0; $("#modal").hidden = true;
+  $("#game").hidden = true; DB.ui.showLobby();
+}
+
+DB.engine = {
+  start: startRun, wire: wire, setTab: setTab,
+  state: function () { return S; }, api: G, quit: quit,
+  _hint: hint, _pot: pot, _banker: bankerCall
+};
+})();

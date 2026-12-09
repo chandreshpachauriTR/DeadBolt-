@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#141218">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Deadbolt: the escape-room game show. Four sets, a draining prize pot and a Banker who never stops calling.">
+<title>Deadbolt</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="statusbar" aria-hidden="true">
+    <span id="sbTime">9:41</span>
+    <span class="ic">
+      <svg width="16" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.237 4.237 0 00-6 0zm-4-4l2 2a7.074 7.074 0 0110 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M2 22h20V2z"/></svg>
+      <svg width="12" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>
+    </span>
+  </div>
+
+  <!-- ============ the game ============ -->
+  <div id="game" hidden>
+    <header class="appbar">
+      <div class="title">DEADBOLT
+        <span class="sub"><span class="onair" id="onair">ON AIR</span><span id="sceneTitle"></span></span>
+      </div>
+      <div class="clockbox" id="clockbox"><div id="timer">12:00</div></div>
+      <button class="iconbtn" id="muteBtn" aria-label="Sound on" aria-pressed="false">🔊</button>
+      <button class="iconbtn" id="menuBtn" aria-label="Pause menu">⋮</button>
+    </header>
+    <div class="potbar">
+      <div id="pot">$7,200</div>
+      <div class="t"><b>Prize pot</b><span id="potsub">0 hints, 0 misses</span></div>
+      <div class="heat h0" id="heat" aria-live="polite"><div class="pips"><i></i><i></i><i></i></div><span id="heatLbl">Cold crowd</span></div>
+    </div>
+
+    <main class="pages">
+      <section class="page active" id="page-room">
+        <div class="host" aria-live="polite">
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <circle cx="40" cy="40" r="40" fill="var(--panel2)"/>
+            <path d="M8 80C10 60 26 56 40 56S70 60 72 80Z" fill="#2b1f66"/>
+            <path d="M32 56L40 70L48 56Z" fill="#fff"/>
+            <path d="M33 62L40 66L47 62L47 70L40 66L33 70Z" fill="#ff4f86"/>
+            <circle cx="40" cy="36" r="17" fill="#e8b48c"/>
+            <path d="M22 34C20 14 46 8 58 24C60 28 59 32 58 34C54 26 40 24 22 34Z" fill="#2b1a12"/>
+            <circle cx="34" cy="37" r="2" fill="#2b1a12"/><circle cx="46" cy="37" r="2" fill="#2b1a12"/>
+            <path d="M32 44Q40 52 48 44Z" fill="#fff" stroke="#8a3a2a" stroke-width="1.5"/>
+            <rect x="60" y="48" width="4" height="22" rx="2" fill="#888" transform="rotate(20 62 58)"/><circle cx="66" cy="46" r="5" fill="#ffc53d"/>
+          </svg>
+          <div class="bubble"><div class="who">Dex Marlowe, your host</div><div id="hostline">Welcome to Deadbolt!</div></div>
+        </div>
+        <div class="roomwrap" id="roomLabel" role="region">
+          <div class="room" id="room"><div class="roominner" id="roominner"></div></div>
+          <button class="pan l dim" id="panL" aria-label="Look left">‹</button>
+          <button class="pan r" id="panR" aria-label="Look right">›</button>
+        </div>
+        <p class="swipe">Swipe sideways or use the arrows to look around the room</p>
+        <div class="card">
+          <h3>Inventory</h3>
+          <div class="inv" id="inv"></div>
+          <div id="held"></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-notes">
+        <div class="card">
+          <h3>Notebook</h3>
+          <ul id="notes"></ul>
+          <div class="empty" id="notesEmpty">Clues you find will show up here.</div>
+        </div>
+      </section>
+
+      <section class="page" id="page-rounds">
+        <div class="card">
+          <h3>Rounds cleared</h3>
+          <div class="bulbs" id="bulbs"></div>
+          <ul id="rounds"></ul>
+          <p class="empty" id="goldenLine"></p>
+        </div>
+      </section>
+    </main>
+
+    <div class="fabs">
+      <button class="bagfab" id="bagBtn" aria-label="Open the booster bag"><span>🎒</span><b id="bagCount">0</b></button>
+      <button class="fab" id="hintBtn" aria-label="Ask the host for a hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+        <span>Hint<small id="hintSub">−30 sec, −$750</small></span>
+      </button>
+    </div>
+
+    <nav class="nav" aria-label="Sections">
+      <button class="on" data-tab="room" aria-current="page"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6v15H3v-2h2V3h9v1h5v15h2v2h-4V6h-3zm-4 5v2h2v-2h-2z"/></svg></span>Room</button>
+      <button data-tab="notes" aria-current="false"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h12v-2H3v2zM3 6v2h18V6H3zm0 7h18v-2H3v2z"/></svg></span>Notebook<span class="badge" id="notesBadge" hidden></span></button>
+      <button data-tab="rounds" aria-current="false"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg></span>Rounds</button>
+    </nav>
+  </div>
+
+  <!-- ============ overlays ============ -->
+  <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mt">
+    <div class="box"><h2 id="mt"></h2><div id="mb"></div><div class="mbtns" id="mbtn"></div></div>
+  </div>
+  <div class="modal" id="umodal" hidden role="dialog" aria-modal="true" aria-labelledby="umt" style="z-index:95">
+    <div class="box"><h2 id="umt"></h2><div id="umb"></div><div class="mbtns" id="umbtn"></div></div>
+  </div>
+  <div class="toast" id="toast" hidden role="status"></div>
+
+  <section class="screen scroll" id="lobby"></section>
+  <section class="screen scroll" id="contract" hidden></section>
+  <section class="screen scroll" id="rules" hidden></section>
+  <section class="screen scroll" id="crateScreen" hidden></section>
+  <section class="screen scroll" id="collection" hidden></section>
+  <section class="screen scroll" id="end" hidden></section>
+  <div class="gesture" aria-hidden="true"></div>
+</div>
+<div id="tip" hidden></div>
+
+<script src="js/core.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/scenes/study.js"></script>
+<script src="js/scenes/cafe.js"></script>
+<script src="js/scenes/garden.js"></script>
+<script src="js/scenes/library.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
