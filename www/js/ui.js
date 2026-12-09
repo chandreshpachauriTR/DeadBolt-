@@ -1,0 +1,307 @@
+/* Deadbolt UI: lobby, sponsor contract, crates, collection, rules and the results screen. */
+(function () {
+"use strict";
+var DB = window.DB, $ = DB.$, $$ = DB.$$, esc = DB.esc, money = DB.money, fmt = DB.fmt, sfx = DB.audio;
+var SCREENS = ["#lobby", "#contract", "#rules", "#crateScreen", "#collection", "#end"];
+var RARITY_NAME = { common: "Common", uncommon: "Uncommon", rare: "Rare", epic: "Epic", legendary: "Legendary" };
+var deferredInstall = null;
+
+function show(id, keepGame) {
+  SCREENS.forEach(function (s) { $(s).hidden = (s !== id); });
+  if (!keepGame) $("#game").hidden = true;
+  var el = $(id); if (el) el.scrollTop = 0;
+}
+function uiModal(title, html, btns) {
+  $("#umt").textContent = title; $("#umb").innerHTML = html;
+  var bar = $("#umbtn"); bar.innerHTML = "";
+  (btns || [{ label: "Close" }]).forEach(function (b) {
+    var e = document.createElement("button"); e.className = "btn" + (b.primary ? " primary" : ""); e.textContent = b.label;
+    if (b.disabled) e.disabled = true;
+    e.addEventListener("click", function () { $("#umodal").hidden = true; if (b.fn) b.fn(); });
+    bar.appendChild(e);
+  });
+  $("#umodal").hidden = false;
+  var f = bar.querySelector("button:not([disabled])"); if (f) f.focus();
+}
+function stars(n) { var s = ""; for (var i = 0; i < 4; i++) s += i < n ? "★" : "<s>★</s>"; return "<span class=\"stars\" aria-label=\"Difficulty " + n + " of 4\">" + s + "</span>"; }
+function boltsPill() { return "<div class=\"wallet\" aria-label=\"Bolts\">🔩 <span>" + DB.meta.get().bolts.toLocaleString("en-US") + "</span></div>"; }
+
+/* ============================ LOBBY ============================ */
+function showLobby() {
+  var m = DB.meta.get(), li = DB.meta.levelInfo(), d = DB.meta.dailyStatus(), spot = DB.meta.spotlightId();
+  var h = "<div class=\"page-in\">" +
+    "<div class=\"topbar\"><h1 class=\"logo\">DEADBOLT<small>The escape-room game show</small></h1><span class=\"grow\"></span>" + boltsPill() + "</div>";
+
+  /* profile + fame */
+  h += "<div class=\"card profile\"><div class=\"row\"><div class=\"avatar\">" + esc((m.name || "C").charAt(0).toUpperCase()) + "</div>" +
+    "<div style=\"flex:1;min-width:0\"><input type=\"text\" id=\"nameIn\" maxlength=\"18\" value=\"" + esc(m.name) + "\" aria-label=\"Contestant name\" autocomplete=\"off\"></div></div>" +
+    "<div class=\"fameline\"><b>" + esc(li.title) + "</b><span>" + (li.next ? li.toNext + " Fame to " + esc(li.next) : "Top of the bill!") + "</span></div>" +
+    "<div class=\"fame\"><i style=\"width:" + Math.round(li.pct * 100) + "%\"></i></div></div>";
+
+  /* daily green room: the streak hook */
+  h += dailyCard(d);
+
+  /* episodes */
+  h += "<h3 style=\"margin:18px 2px 8px;font-weight:500\">Season 1</h3><div class=\"eps\">";
+  DB.scenes.forEach(function (sc) {
+    var ep = DB.meta.ep(sc.id), open = DB.meta.unlocked(sc), gn = DB.meta.goldenCount(sc.id), md = DB.MEDALS[ep.medal];
+    h += "<div class=\"ep" + (open ? "" : " locked") + "\"><div class=\"banner\" style=\"background:linear-gradient(135deg," + sc.art[0] + "," + sc.art[1] + ")\">" +
+      "<span class=\"em\">" + sc.emoji + "</span><span class=\"num\">EPISODE " + sc.num + "</span>" +
+      (open && spot === sc.id && DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">🔦 SPOTLIGHT · 2× BOLTS TODAY</span>" : "") + "</div>" +
+      "<div class=\"body\"><h4>" + esc(sc.title) + " " + stars(sc.stars) + "</h4><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
+      "<p>" + esc(sc.blurb) + "</p>" +
+      "<div class=\"chips\"><span class=\"chip\">⏱ " + fmt(sc.time) + "</span><span class=\"chip\">🔑 " + sc.rounds.length + " rounds</span><span class=\"chip\">💰 " + money(sc.time * sc.rate) + " pot</span>" +
+      "<span class=\"chip\">🔩 " + gn + "/" + sc.secrets.length + " Golden Bolts</span>" +
+      (ep.escapes ? "<span class=\"chip\">" + md.icon + " " + md.name + "</span><span class=\"chip\">Best " + money(ep.best) + "</span>" : "") + "</div>" +
+      (open ? "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (ep.escapes ? "Play again" : ep.plays ? "Try again" : "Enter the set") + "</button>"
+            : "<div class=\"lockmsg\">🔒 Escape episode " + (sc.num - 1) + " to unlock</div>") +
+      "</div></div>";
+  });
+  h += "</div>";
+
+  /* actions */
+  h += "<div class=\"actions\">" +
+    "<button class=\"act\" data-go=\"crates\"><span>📦</span><div>Prop crates<small>" + m.crates + " to open</small></div>" + (m.crates ? "<i class=\"dot\">" + m.crates + "</i>" : "") + "</button>" +
+    "<button class=\"act\" data-go=\"collection\"><span>🏆</span><div>Collection<small>" + DB.meta.propCount() + "/" + DB.PROPS.length + " props</small></div></button>" +
+    "<button class=\"act\" data-go=\"rules\"><span>📖</span><div>Show rules<small>How it all works</small></div></button>" +
+    "<button class=\"act\" data-go=\"sound\"><span id=\"soundIc\">" + (m.muted ? "🔇" : "🔊") + "</span><div>Sound<small>" + (m.muted ? "Off" : "On") + "</small></div></button></div>";
+  if (deferredInstall) h += "<button class=\"btn primary wide\" id=\"installBtn\">📲 Install Deadbolt on this device</button>";
+  h += "<p class=\"empty\" style=\"text-align:center;margin-top:18px\">Progress is saved on this device.</p></div>";
+
+  var el = $("#lobby"); el.innerHTML = h; show("#lobby");
+  $("#nameIn").addEventListener("change", function () { m.name = this.value.trim() || "Contestant"; DB.meta.commit(); showLobby(); });
+  $$("[data-play]", el).forEach(function (b) { b.addEventListener("click", function () { showContract(b.getAttribute("data-play")); }); });
+  $$("[data-go]", el).forEach(function (b) {
+    b.addEventListener("click", function () {
+      var g = b.getAttribute("data-go");
+      if (g === "crates") showCrates(); else if (g === "collection") showCollection(); else if (g === "rules") showRules(false);
+      else { m.muted = !m.muted; DB.meta.commit(); sfx.ensure(); sfx.click(); showLobby(); }
+    });
+  });
+  $$("[data-daily]", el).forEach(function (b) { b.addEventListener("click", function () { claimDaily(b.getAttribute("data-daily") === "save"); }); });
+  var ib = $("#installBtn"); if (ib) ib.addEventListener("click", function () { deferredInstall.prompt(); deferredInstall = null; showLobby(); });
+}
+
+function dailyCard(d) {
+  var done = d.state === "claimed" ? ((d.streak - 1) % 7) + 1 : d.streak % 7;
+  var nowIdx = d.state === "claimed" ? -1 : done;
+  var h = "<div class=\"card daily\"><h3>📺 Daily Green Room <small>" + (d.streak ? "🔥 " + d.streak + "-day streak" : "Start a streak") + "</small></h3><div class=\"days\">";
+  DB.DAILY.forEach(function (r, i) {
+    var icon = r.kind === "bolts" ? "🔩" : r.kind === "booster" ? "🎁" : r.golden ? "👑" : "📦";
+    var cls = "day" + (i < done ? " got" : "") + (i === nowIdx ? " now" : "") + (i === 6 ? " big7" : "");
+    h += "<div class=\"" + cls + "\" title=\"" + esc(r.label) + "\">" + icon + "<small>" + (i + 1) + "</small></div>";
+  });
+  h += "</div>";
+  if (d.state === "claimed") {
+    var nxt = DB.DAILY[d.streak % 7];
+    h += "<p class=\"empty\" style=\"margin:0\">Claimed today. Tomorrow: <b>" + esc(nxt.label) + "</b>. Miss a day and the streak ends, so don't be late.</p>";
+  } else if (d.state === "broken1") {
+    h += "<p style=\"margin:0 0 10px;font-size:14px\"><b>You missed yesterday.</b> Your " + d.streak + "-day streak is about to end.</p>" +
+      "<div style=\"display:flex;gap:8px\"><button class=\"btn primary\" style=\"flex:1\" data-daily=\"save\"" + (DB.meta.get().bolts < DB.COSTS.streakSave ? " disabled" : "") + ">Save it · " + DB.COSTS.streakSave + " 🔩</button><button class=\"btn ghost\" data-daily=\"reset\">Start over</button></div>";
+  } else {
+    var r = DB.DAILY[done % 7];
+    h += (d.lost ? "<p class=\"empty\" style=\"margin:0 0 8px\">Your streak ended. A fresh one starts today.</p>" : "") +
+      "<button class=\"btn primary wide pulse\" data-daily=\"claim\">Claim Day " + (done % 7 + 1) + ": " + esc(r.label) + "</button>";
+  }
+  return h + "</div>";
+}
+
+function claimDaily(save) {
+  var out = DB.meta.claimDaily(save);
+  if (!out) return;
+  if (out.error) { uiModal("Not enough Bolts", "<p>Saving the streak costs " + DB.COSTS.streakSave + " Bolts.</p>"); return; }
+  sfx.reveal(out.crate ? out.crate.rarity : "rare");
+  var body = "<p>Day " + (out.day + 1) + " of 7 · <b>" + out.streak + "-day streak</b></p>", ic = "🎁";
+  if (out.reward.kind === "bolts") { ic = "🔩"; body += "<div class=\"loot\"><span>🔩</span><div><b>+" + out.reward.n + " Bolts</b></div></div>"; }
+  else if (out.reward.kind === "booster") { var b = DB.BOOSTERS[out.id]; body += "<div class=\"loot\"><span>" + b.icon + "</span><div><b>" + b.name + "</b><br>" + b.desc + "</div></div>"; }
+  else if (out.crate) body += "<div class=\"loot\"><span>👑</span><div><b>Golden Crate opened!</b></div></div>" + crateResultHtml(out.crate);
+  else body += "<div class=\"loot\"><span>📦</span><div><b>A Prop Crate</b><br>Open it from the lobby.</div></div>";
+  if (out.streak % 7 !== 0) body += "<p class=\"small\">Tomorrow: " + esc(DB.DAILY[out.streak % 7].label) + ". Day 7 pays a Golden Crate, guaranteed Epic or better.</p>";
+  uiModal("Green Room reward", body, [{ label: "Lovely", primary: true, fn: showLobby }]);
+}
+
+/* ============================ CONTRACT ============================ */
+function showContract(id) {
+  var sc = DB.sceneById(id), m = DB.meta.get(), tickets = m.boosters.ticket || 0, extra = DB.meta.propTime();
+  var chosen = "standard", useTicket = false;
+  var el = $("#contract");
+  function render() {
+    var deal = DB.CONTRACTS.filter(function (c) { return c.id === chosen; })[0];
+    var mult = deal.mult * (useTicket ? 1.5 : 1), startPot = Math.round((sc.time + deal.time + extra) * sc.rate * mult);
+    var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"cBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Tonight’s set</h2>" + boltsPill() + "</div>" +
+      "<div class=\"ep\" style=\"margin-bottom:12px\"><div class=\"banner\" style=\"background:linear-gradient(135deg," + sc.art[0] + "," + sc.art[1] + ")\"><span class=\"em\">" + sc.emoji + "</span><span class=\"num\">EPISODE " + sc.num + "</span></div>" +
+      "<div class=\"body\"><h4>" + esc(sc.title) + " " + stars(sc.stars) + "</h4><p>" + esc(sc.intro) + "</p>" +
+      "<div class=\"chips\"><span class=\"chip\">⏱ " + fmt(sc.time + deal.time + extra) + "</span><span class=\"chip\">🔑 " + sc.rounds.length + " rounds</span><span class=\"chip\">💰 " + money(startPot) + " starting pot</span></div>" +
+      (extra ? "<p class=\"small\" style=\"margin:0\">🏆 Prop collection bonus: +" + extra + " seconds on the clock.</p>" : "") +
+      (DB.meta.spotlightAvailable(sc.id) ? "<p style=\"margin:6px 0 0\"><span class=\"spot\">🔦 SPOTLIGHT TONIGHT</span> <span class=\"small\">Escape for double Bolts and +25 Fame.</span></p>" : "") + "</div></div>";
+    if (!m.seenHow) h += "<div class=\"card how\"><h3>How to play</h3><ol class=\"rules-list\" style=\"margin:0\"><li>Tap anything in the room to examine it. Swipe sideways, or tap the arrows, to look around.</li><li>Tap an item in your inventory to hold it, then tap where to use it. Hold one item and tap another to combine them.</li><li>The pot shrinks every second. Hints and wrong guesses cost extra. The full rules are in the lobby.</li></ol></div>";
+    h += "<h3 style=\"margin:14px 2px 8px;font-weight:500\">Pick a sponsor deal</h3>";
+    DB.CONTRACTS.forEach(function (c) {
+      var dis = c.stake && m.bolts < c.stake;
+      h += "<button class=\"deal\" role=\"radio\" data-deal=\"" + c.id + "\" aria-checked=\"" + (c.id === chosen) + "\"" + (dis ? " disabled" : "") + "><span class=\"ic\">" + c.icon + "</span><span><b>" + esc(c.name) + "</b><span class=\"pro\">＋ " + esc(c.pro) + "</span><span class=\"con\">－ " + esc(c.con) + (dis ? " (You need " + c.stake + " Bolts.)" : "") + "</span></span></button>";
+    });
+    if (tickets) h += "<button class=\"ticket\" id=\"tix\" aria-pressed=\"" + useTicket + "\"><span style=\"font-size:28px\">🎟️</span><span style=\"text-align:left\"><b>Golden Ticket</b> ×" + tickets + "<br><small style=\"color:var(--muted)\">Spend one: every payout tonight is ×1.5. Stacks with a sponsor.</small></span></button>";
+    h += "<button class=\"btn primary wide\" id=\"goBtn\" style=\"margin-top:10px\">Start the clock</button>" +
+      "<p class=\"empty\" style=\"text-align:center;margin-top:10px\">Playing as " + esc(m.name) + ". Boosters in your bag: " + boosterSummary(m) + ".</p></div>";
+    el.innerHTML = h;
+    $("#cBack").addEventListener("click", showLobby);
+    $$("[data-deal]", el).forEach(function (b) { b.addEventListener("click", function () { chosen = b.getAttribute("data-deal"); sfx.click(); render(); }); });
+    var t = $("#tix"); if (t) t.addEventListener("click", function () { useTicket = !useTicket; sfx.click(); render(); });
+    $("#goBtn").addEventListener("click", function () {
+      sfx.ensure(); m.seenHow = true; DB.meta.commit();
+      if (!DB.engine.start(sc.id, chosen, useTicket)) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); }
+    });
+  }
+  render(); show("#contract");
+}
+function boosterSummary(m) {
+  var parts = [];
+  ["eagle", "net", "minute", "whisper"].forEach(function (k) { if (m.boosters[k]) parts.push(DB.BOOSTERS[k].icon + "×" + m.boosters[k]); });
+  return parts.length ? parts.join("  ") : "none";
+}
+
+/* ============================ CRATES ============================ */
+function crateResultHtml(res) {
+  var ico, name, sub = "";
+  if (res.kind === "bolts") { ico = "🔩"; name = "+" + res.n + " Bolts"; }
+  else if (res.kind === "booster") {
+    var b = DB.BOOSTERS[res.id]; ico = b.icon; name = b.name; sub = b.desc;
+    if (res.bonus) sub += " Plus " + res.bonus + " bonus Bolts.";
+    if (res.overflow) sub += " Your bag was full, so it paid " + res.overflow + " Bolts instead.";
+  } else {
+    var p = DB.PROPS.filter(function (x) { return x.id === res.id; })[0]; ico = p.icon; name = p.name;
+    sub = res.dup ? "Duplicate! Converted to " + res.converted + " Bolts." : "NEW PROP · from " + p.from + ". Collection: " + DB.meta.propCount() + "/" + DB.PROPS.length + (DB.meta.propTime() ? " (+" + DB.meta.propTime() + "s on every clock)" : "") + ".";
+  }
+  return "<div class=\"reveal rc-" + res.rarity + "\"><div class=\"ico\">" + ico + "</div><div class=\"rar\">" + RARITY_NAME[res.rarity] + (res.pity ? " · pity bonus" : "") + "</div><h3>" + esc(name) + "</h3><p>" + esc(sub) + "</p></div>";
+}
+function showCrates(back) {
+  back = back || showLobby;
+  var m = DB.meta.get(), el = $("#crateScreen"), result = "", busy = false;
+  function render() {
+    var left = DB.meta.pityLeft();
+    var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"crBack\" aria-label=\"Back\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Prop crates</h2>" + boltsPill() + "</div>" +
+      "<div class=\"crate-stage\" id=\"stage\">" + (result || "<div class=\"crate\" id=\"crateIc\">📦</div>") + "</div>" +
+      "<p class=\"empty\" style=\"text-align:center;margin:0 0 10px\"><b>" + m.crates + "</b> crate" + (m.crates === 1 ? "" : "s") + " ready</p>" +
+      "<button class=\"btn primary wide\" id=\"openBtn\"" + (m.crates < 1 ? " disabled" : "") + ">" + (result ? "Open another" : "Open a crate") + "</button>" +
+      "<button class=\"btn ghost wide\" id=\"buyBtn\" style=\"margin-top:8px\"" + (m.bolts < DB.COSTS.crate ? " disabled" : "") + ">Buy a crate · " + DB.COSTS.crate + " 🔩</button>" +
+      "<div class=\"card\" style=\"margin-top:14px\"><h3>Pity timer</h3><div class=\"pity\"><i style=\"width:" + Math.round((6 - left) / 6 * 100) + "%\"></i></div>" +
+      "<p class=\"empty\" style=\"margin:0\">" + (left <= 1 ? "<b>Your next crate is guaranteed Epic or better.</b>" : "An Epic or better is guaranteed within <b>" + left + "</b> crates.") + "</p></div>" +
+      "<div class=\"card\"><h3>What can drop</h3><div class=\"odds\"><span>Common<br><b>60%</b></span><span>Uncommon<br><b>24%</b></span><span>Rare<br><b>11%</b></span><span>Epic<br><b>4%</b></span><span>Legend<br><b>1%</b></span></div>" +
+      "<p class=\"empty\" style=\"margin:8px 0 0\">Common: Bolts. Uncommon: Eagle Eye or Safety Net. Rare: Spare Minute, Host's Whisper or a Rare prop. Epic: an Epic prop or a Golden Ticket. Legendary: a Legendary prop. New props are always picked before duplicates. Crates are never sold for real money.</p></div></div>";
+    el.innerHTML = h;
+    $("#crBack").addEventListener("click", back);
+    $("#openBtn").addEventListener("click", open);
+    $("#buyBtn").addEventListener("click", function () { if (DB.meta.buyCrate()) { sfx.click(); render(); } });
+  }
+  function open() {
+    if (busy || m.crates < 1) return; busy = true; sfx.ensure();
+    var ic = $("#crateIc") || $("#stage .reveal"); var stage = $("#stage"); stage.innerHTML = "<div class=\"crate shake2\">📦</div>";
+    sfx.tick(); [0, 120, 240, 360].forEach(function (t) { setTimeout(sfx.tick, t); });
+    setTimeout(function () {
+      var res = DB.meta.openCrate(); result = crateResultHtml(res); busy = false;
+      sfx.reveal(res.rarity); sfx.buzz(res.rarity === "common" ? 20 : 80);
+      render();
+    }, 720);
+  }
+  render(); show("#crateScreen");
+}
+
+/* ============================ COLLECTION ============================ */
+function showCollection() {
+  var m = DB.meta.get(), el = $("#collection");
+  var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"coBack\" aria-label=\"Back\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Collection</h2>" + boltsPill() + "</div>";
+  h += "<div class=\"card\"><h3>Props · " + DB.meta.propCount() + "/" + DB.PROPS.length + "</h3><div class=\"grid\">";
+  DB.PROPS.forEach(function (p) {
+    var own = !!m.props[p.id];
+    h += "<div class=\"prop rc-" + p.rarity + (own ? "" : " miss") + "\"><span class=\"ico\">" + (own ? p.icon : "❔") + "</span>" + (own ? esc(p.name) : "???") + "<small>" + RARITY_NAME[p.rarity] + "</small></div>";
+  });
+  h += "</div><p class=\"empty\" style=\"margin:10px 0 0\">Every 4 props add 10 seconds to every clock, up to +30s. You have +" + DB.meta.propTime() + "s.</p></div>";
+  h += "<div class=\"card\"><h3>Boosters</h3><div class=\"rowlist\">";
+  Object.keys(DB.BOOSTERS).forEach(function (k) { var b = DB.BOOSTERS[k]; h += "<div class=\"r\"><span style=\"font-size:22px\">" + b.icon + "</span><b>" + b.name + "</b><span>×" + (m.boosters[k] || 0) + "</span></div>"; });
+  h += "</div><p class=\"empty\" style=\"margin:8px 0 0\">You can hold up to " + DB.BOOSTER_CAP + " of each. Any booster used marks a run Assisted: Silver at best.</p></div>";
+  h += "<div class=\"card\"><h3>Episodes</h3><div class=\"rowlist\">";
+  DB.scenes.forEach(function (sc) {
+    var ep = DB.meta.ep(sc.id);
+    h += "<div class=\"r\"><span style=\"font-size:22px\">" + sc.emoji + "</span><b>" + esc(sc.title) + "</b><span>" + DB.MEDALS[ep.medal].icon + " · 🔩 " + DB.meta.goldenCount(sc.id) + "/" + sc.secrets.length + "</span></div>";
+  });
+  h += "</div></div>";
+  h += "<div class=\"card\"><h3>Career</h3><div class=\"rowlist\"><div class=\"r\"><b>Episodes played</b><span>" + m.stats.runs + "</span></div><div class=\"r\"><b>Escapes</b><span>" + m.stats.escapes + "</span></div><div class=\"r\"><b>Banker deals taken</b><span>" + m.stats.banked + "</span></div><div class=\"r\"><b>Crates opened</b><span>" + m.opened + "</span></div></div></div></div>";
+  el.innerHTML = h; show("#collection");
+  $("#coBack").addEventListener("click", showLobby);
+}
+
+/* ============================ RULES ============================ */
+function showRules(fromGame) {
+  var el = $("#rules"), S = DB.engine.state();
+  if (fromGame && S) { S.pause++; }
+  var h = "<div class=\"page-in rulesec\"><div class=\"topbar\"><button class=\"back\" id=\"ruBack\" aria-label=\"Back\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Show rules</h2></div>" +
+    "<p style=\"font-size:15px;color:var(--ink)\">Deadbolt is a game show. You are the contestant, the room is locked, and the prize pot is melting. Escape with as much of it as you can.</p>" +
+    "<h3>⏱ The clock and the pot</h3><ul><li>Every episode has a clock and a <b>prize pot</b>. The pot drains with the clock.</li><li>Each cleared round adds a <b>round bonus</b> to the pot.</li><li>A <b>hint</b> costs time and pot money. A <b>wrong guess</b> costs pot money.</li><li>Three wrong guesses in a row on the same lock <b>jam it for 10 seconds</b>. No brute-forcing.</li></ul>" +
+    "<h3>🔥 Crowd Heat</h3><ul><li>Clear a round faster than its par time and the crowd heats up: ×1, ×1.5, ×2, then <b>ON FIRE ×3</b>.</li><li>Heat multiplies the round bonus you win.</li><li>A wrong guess cools the crowd by one level. A hint cools it by two. A very slow round cools it too.</li></ul>" +
+    "<h3>📞 The Banker</h3><ul><li>From the halfway point, the Banker calls after each round with an offer to <b>cash out right now</b>. The clock freezes while you decide.</li><li>The offer rises as you clear rounds, but it is always less than you could win. Accept and you leave with the cash, but get <b>no escape bonus, no medal, no crate and no unlock</b>.</li><li>Decline and keep going. If time runs out you leave with scraps.</li></ul>" +
+    "<h3>📺 Commercial break</h3><ul><li>When the clock hits zero, the director offers <b>90 more seconds for Bolts</b>, once per episode. It costs more in later episodes and marks the run Assisted.</li></ul>" +
+    "<h3>🥇 Medals</h3><ul><li>Escape to earn a medal from your remaining time: <b>Bronze</b>, <b>Silver</b> (over 25% left), <b>Gold</b> (over 50% left).</li><li><b>Platinum</b> is Gold with <b>no hints, no wrong guesses and no boosters</b>.</li><li><b>Assisted</b> runs (boosters or a commercial break) cap at Silver.</li></ul>" +
+    "<h3>🔩 Bolts, Fame and crates</h3><ul><li><b>Bolts</b> are the currency: earned from every episode, spent on crates, streak saves and continues. They are earned in play and never bought.</li><li><b>Fame</b> raises your title. Every level-up pays 100 Bolts and a crate.</li><li>Escapes earn <b>Prop Crates</b>: one for escaping, plus more for Gold, Platinum and your first clear of an episode.</li><li>Crates hold Bolts, boosters and collectible <b>props</b>. A pity timer guarantees an Epic or better every six crates. The odds are printed on the crate screen.</li><li>Props are souvenirs with a perk: every 4 add 10s to every clock.</li></ul>" +
+    "<h3>🎒 Boosters</h3><ul><li><b>Eagle Eye</b>: tappable things glow for 8s. <b>Safety Net</b>: your next miss is free. <b>Spare Minute</b>: +60s. <b>Host's Whisper</b>: a free hint.</li><li>Hold up to 3 of each. Using one marks the run Assisted.</li></ul>" +
+    "<h3>🤝 Sponsor deals</h3><ul><li>Before each episode you can take a deal. <b>Every deal has a catch</b>: Chronos Watches gives +60s but pays ×0.8. Gilt &amp; Co. pays ×1.5 but gags the host (no hints). <b>Double or Nothing</b> stakes 300 Bolts: escape with Silver or better to win 900.</li><li>A <b>Golden Ticket</b> adds ×1.5 on top.</li></ul>" +
+    "<h3>✨ Golden Bolts</h3><ul><li>Each set hides 3 glinting <b>Golden Bolts</b>. Find them for Bolts. Find all 3 and escape with Gold or better for a <b>Director's Cut</b> crate.</li></ul>" +
+    "<h3>📅 Daily Green Room</h3><ul><li>Claim a reward every day. A 7-day streak ends with a <b>Golden Crate</b> (Epic or better, guaranteed).</li><li>Miss a day and the streak ends, unless you pay " + DB.COSTS.streakSave + " Bolts to save it the day after.</li><li>Each day one unlocked episode is the <b>Spotlight</b>: double Bolts the first time you escape it.</li></ul>" +
+    "<h3>🔓 The season</h3><ul><li>Escape an episode to unlock the next. Each set is longer, with more rounds, more red herrings and costlier mistakes.</li></ul>" +
+    "<button class=\"btn primary wide\" id=\"ruBack2\" style=\"margin-top:18px\">Got it</button></div>";
+  el.innerHTML = h;
+  show("#rules", !!fromGame);
+  function close() {
+    if (fromGame && S) { S.pause = Math.max(0, S.pause - 1); S.last = Date.now(); $("#rules").hidden = true; }
+    else showLobby();
+  }
+  $("#ruBack").addEventListener("click", close); $("#ruBack2").addEventListener("click", close);
+}
+
+/* ============================ END SCREEN ============================ */
+function showEnd(res) {
+  var m = DB.meta.get(), el = $("#end"), win = res.outcome === "win", bank = res.outcome === "bank", sc = res.sc;
+  var title = win ? "You escaped!" : bank ? "You banked it." : "The room wins.";
+  var next = DB.scenes.filter(function (s) { return s.num === sc.num + 1; })[0];
+  var h = "<div class=\"page-in\" style=\"text-align:center\"><h2 class=\"big-h\" style=\"font-size:34px;margin:6px 0\">" + title + "</h2>";
+  if (win) h += "<div class=\"medal\">" + DB.MEDALS[res.medal].icon + "</div><div class=\"rar\" style=\"font-family:Bungee,sans-serif;font-size:14px\">" + DB.MEDALS[res.medal].name + (res.assisted ? " · assisted" : "") + "</div>";
+  h += "<div class=\"big\">" + money(res.prize) + "</div><p class=\"empty\" style=\"margin:0 0 6px\">" + (win ? "Prize money" : bank ? "Banker's cash" : "Consolation prize") + "</p>" +
+    "<p style=\"font-style:italic;font-size:14px\">" + esc(res.host) + "</p>";
+  h += "<div class=\"stats\" style=\"text-align:left\">" +
+    "<div><b>" + fmt(res.used) + "</b><span>Time used</span></div>" +
+    "<div><b>" + res.cleared + " / " + res.total + "</b><span>Rounds cleared</span></div>" +
+    "<div><b>" + res.hints + (res.free ? " +" + res.free : "") + "</b><span>Hints asked" + (res.free ? " (+ free whispers)" : "") + "</span></div>" +
+    "<div><b>" + res.wrong + "</b><span>Wrong guesses</span></div>" +
+    "<div><b>" + (res.maxHeat ? "×" + DB.HEAT[res.maxHeat] : "—") + "</b><span>Peak crowd heat</span></div>" +
+    "<div><b>" + res.golden + "</b><span>Golden Bolts this run</span></div></div>";
+  h += "<div class=\"rewards\" style=\"text-align:left\">";
+  var d = 0;
+  function rw(i, t, v) { h += "<div class=\"rw\" style=\"animation-delay:" + (d++ * 0.12) + "s\"><span class=\"i\">" + i + "</span>" + t + "<b>" + v + "</b></div>"; }
+  rw("🔩", "Bolts earned", "+" + res.bolts);
+  rw("⭐", "Fame", "+" + res.fame);
+  res.ups.forEach(function (t) { rw("🎉", "Level up: " + esc(t) + " (+100 Bolts, +1 crate)", "NEW"); });
+  if (res.crates) rw("📦", "Prop crate" + (res.crates > 1 ? "s" : ""), "+" + res.crates);
+  res.lines.forEach(function (l) { rw(l.icon, esc(l.text), l.v); });
+  h += "</div>";
+
+  /* the hooks that bring people back */
+  var hook = "";
+  if (win && res.firstClear && next) hook = "🔓 <b>Episode " + next.num + " unlocked:</b> " + esc(next.title) + ". " + esc(next.tagline) + ".";
+  else if (win && res.medal !== "platinum") hook = "💎 <b>Platinum Bolt</b> needs a clean escape: no hints, no misses, no boosters, with over half the clock left. How close were you?";
+  else if (win) hook = "💎 <b>Platinum!</b> A perfect run. The next set is waiting.";
+  else if (bank) hook = "📞 The Banker thanks you. Banked runs earn no crates and unlock nothing. Escaping would have paid " + money(Math.round(res.sc.escapeBonus)) + " more on its own. Go finish the job.";
+  else hook = "😬 " + (res.left <= 2 ? "So close! Only <b>" + res.left + " round" + (res.left === 1 ? "" : "s") + "</b> stood between you and the prize." : "You cleared " + res.cleared + " of " + res.total + " rounds.") + " Your Golden Bolts and props are still yours. Rematch?";
+  h += "<div class=\"hookbox\" style=\"text-align:left\">" + hook + "</div>";
+  if (m.crates > 0) h += "<button class=\"btn primary wide pulse\" id=\"enCrate\">📦 Open crate" + (m.crates > 1 ? "s (" + m.crates + ")" : "") + "</button>";
+  h += "<div class=\"mbtns\" style=\"justify-content:center\">" +
+    (win && next ? "<button class=\"btn " + (m.crates > 0 ? "" : "primary") + "\" id=\"enNext\">Next episode</button>" : "") +
+    "<button class=\"btn\" id=\"enAgain\">" + (win ? "Replay" : "Rematch") + "</button><button class=\"btn\" id=\"enLobby\">Lobby</button></div></div>";
+  el.innerHTML = h; $("#game").hidden = true; show("#end");
+  var c = $("#enCrate"); if (c) c.addEventListener("click", function () { showCrates(function () { showEnd(res); }); });
+  var n = $("#enNext"); if (n) n.addEventListener("click", function () { showContract(next.id); });
+  $("#enAgain").addEventListener("click", function () { showContract(sc.id); });
+  $("#enLobby").addEventListener("click", showLobby);
+}
+
+DB.ui = { showLobby: showLobby, showEnd: showEnd, showRules: showRules, showContract: showContract, showCrates: showCrates, showCollection: showCollection,
+  setInstall: function (e) { deferredInstall = e; } };
+})();
