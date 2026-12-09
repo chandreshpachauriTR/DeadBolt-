@@ -95,7 +95,8 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   s = await S(() => { const S = DBG.engine.state(); return { pot: DBG.engine._pot(), ph: S.phase, modal: !document.querySelector("#modal").hidden, host: document.querySelector("#hostsay").textContent, potTxt: document.querySelector("#pot").textContent }; });
   ok(s.pot === 0 && s.ph === "play" && !s.modal, "an empty pot does not end the run (no time-out, no continue offer)");
   ok(s.potTxt === "$0", "the pot shows $0");
-  await ev(() => { const g = DBG.engine.api, S = DBG.engine.state(); S.sc.rounds.forEach((r) => { if (!r.final) S.done[r.id] = 1; }); g.clear(S.sc.rounds[S.sc.rounds.length - 1].id); }); await sleep(1600);
+  await ev(() => { const g = DBG.engine.api, S = DBG.engine.state(); S.sc.rounds.forEach((r) => { if (!r.final) S.done[r.id] = 1; }); g.clear(S.sc.rounds[S.sc.rounds.length - 1].id); });
+  for (let i = 0; i < 40 && await ev(() => document.querySelector("#end").hidden); i++) await sleep(150);
   s = await S(() => ({ h2: document.querySelector("#end h2").textContent, ep: DBG.meta.ep("study"), m: DBG.meta.get(), big: document.querySelector("#end .big").textContent, unlocked: DBG.meta.unlocked(DBG.sceneById("cafe")) }));
   ok(s.h2 === "You escaped!" && s.big === "$0" && s.ep.escapes === 1, "finishing with an empty pot still counts as an escape, with a $0 prize");
   ok(s.ep.medal === "none" && s.m.bolts === b0[0] && s.m.fame === b0[2] && s.m.crates === b0[1], "…and scores nothing: no medal, no Bolts, no Fame, no crate (" + JSON.stringify({ medal: s.ep.medal, bolts: [s.m.bolts, b0[0]], fame: [s.m.fame, b0[2]], crates: [s.m.crates, b0[1]] }) + ")");
