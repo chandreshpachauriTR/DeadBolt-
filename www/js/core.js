@@ -61,6 +61,7 @@ DB.MEDALS = {
 /* Demo mode: every episode is open from the start. Add ?locked=1 to the URL (or set this to false) to bring back
  * the "escape one to unlock the next" progression. */
 DB.UNLOCK_ALL = !/[?&]locked=1/.test(location.search);
+DB.DEFAULT_NAME = "Bolttt";                // what a new player is called until they type their own
 DB.POT_START = 50000;
 
 /* ---------- the daily schedule: pure date arithmetic, so it works offline and needs no server ----------
@@ -130,7 +131,7 @@ var store = {
 };
 function defaults() {
   return {
-    v: 2, name: "Contestant", muted: false,
+    v: 2, name: DB.DEFAULT_NAME, muted: false,
     bolts: 150, fame: 0, crates: 1, pity: 0, opened: 0,
     boosters: { eagle: 1, net: 1, minute: 0, whisper: 0, ticket: 0 },
     props: {}, golden: {}, eps: {},
@@ -144,6 +145,7 @@ DB.meta = {
   load: function () {
     var base = defaults(), raw = store.get();
     if (raw) { try { var p = JSON.parse(raw); for (var k in base) { if (p[k] !== undefined) base[k] = p[k]; } } catch (e) { /* corrupt save: start fresh */ } }
+    if (base.name === "Contestant") base.name = DB.DEFAULT_NAME;       // the old default name
     data = base; return data;
   },
   get: function () { return data || DB.meta.load(); },

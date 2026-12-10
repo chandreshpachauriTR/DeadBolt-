@@ -22,7 +22,7 @@ function checkRun(scenes, r) {
 
 function cleanName(s) {
   s = String(s == null ? "" : s).normalize("NFKC").replace(/[^\p{L}\p{N} _.'-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 18);
-  return s || "Contestant";
+  return s || "Bolttt";
 }
 
 /* The save is the player's own data, so only its shape and size are enforced. */

@@ -38,7 +38,7 @@ DB.LINES = {
 function freshRun(sc, contract, ticket) {
   var m = DB.meta.get();
   return {
-    sc: sc, contract: contract, ticket: !!ticket, phase: "play", name: m.name || "Contestant",
+    sc: sc, contract: contract, ticket: !!ticket, phase: "play", name: m.name || DB.DEFAULT_NAME,
     last: Date.now(), playMs: 0, drain: 0, freezeMs: 0, slow: Math.min(0.5, contract.slow + DB.meta.propSlow()), lastClear: 0, pause: 0,
     hints: 0, free: 0, wrong: 0, hintLog: [], lastHost: "", held: null, inv: [], notes: [], f: {}, done: {}, seq: {}, hintLv: {},
     heat: 0, maxHeat: 0, fails: {}, jam: {}, net: false, assisted: false, boosts: [],
@@ -79,17 +79,22 @@ function toast(html, kind) {
 }
 
 /* ---------- rendering ---------- */
+/* Every digit gets the same-width cell, so the numbers can tick without nudging anything next to them. */
+function setFixed(el, text) {
+  if (el.getAttribute("data-t") === text) return;
+  el.setAttribute("data-t", text); el.innerHTML = text.replace(/\d/g, "<i class=\"dg\">$&</i>");
+}
 function renderHud() {
   if (!S) return;
   var p = pot();
-  $("#timer").textContent = fmt(elapsed());
+  setFixed($("#timer"), fmt(elapsed()));
   $("#clockbox").classList.toggle("frozen", S.freezeMs > 0);
-  $("#pot").textContent = money(p); $("#pot").classList.toggle("empty", p === 0);
+  setFixed($("#pot"), money(p)); $("#pot").classList.toggle("empty", p === 0);
   $("#potsub").textContent = S.freezeMs > 0 ? "🧊 frozen for " + Math.ceil(S.freezeMs / 1000) + "s" : p === 0 ? "empty: finish for 0 points" : S.hints + " hint" + (S.hints === 1 ? "" : "s") + ", " + S.wrong + " miss" + (S.wrong === 1 ? "" : "es") + (S.potMult !== 1 ? " · payout ×" + S.potMult : "");
   $("#onair").classList.toggle("live", S.phase === "play");
   var pips = $$("#heat i"); pips.forEach(function (p, i) { p.classList.toggle("on", i < S.heat); });
   $("#heat").className = "heat h" + S.heat;
-  $("#heatLbl").textContent = HEAT_NAME[S.heat] + (S.heat ? " · drain −" + Math.round((1 - HEAT_DRAIN[S.heat]) * 100) + "%" : "");
+  $("#heatLbl").textContent = HEAT_NAME[S.heat]; $("#heatSub").textContent = S.heat ? "drain −" + Math.round((1 - HEAT_DRAIN[S.heat]) * 100) + "%" : "\u00a0";
   var nb = 0; for (var k in DB.meta.get().boosters) { if (k !== "ticket") nb += DB.meta.get().boosters[k]; }
   $("#bagCount").textContent = nb; $("#bagBtn").classList.toggle("empty", nb === 0);
   $("#hintBtn").classList.toggle("off", S.noHints);
@@ -537,6 +542,7 @@ function startRun(scId, contractId, ticket) {
   var m = DB.meta.get();
   if (contract.stake) { if (!DB.meta.spend(contract.stake)) return false; }
   if (ticket) { if (!DB.meta.useBooster("ticket")) ticket = false; }
+  if (S) clearTimeout(S.hostT);                                  // the last run's host-line timer must not hide this run's lines
   S = freshRun(sc, contract, ticket);
   var ep = DB.meta.ep(sc.id); ep.plays++; m.stats.runs++; DB.meta.commit();
   S.spotlight = DB.meta.spotlightAvailable(sc.id);

@@ -73,7 +73,7 @@ function showLobby() {
 
   /* profile + fame */
   h += "<div class=\"card profile\"><div class=\"row\"><div class=\"avatar\">" + esc((m.name || "C").charAt(0).toUpperCase()) + "</div>" +
-    "<div style=\"flex:1;min-width:0\"><input type=\"text\" id=\"nameIn\" maxlength=\"18\" value=\"" + esc(m.name) + "\" aria-label=\"Contestant name\" autocomplete=\"off\"></div></div>" +
+    "<div style=\"flex:1;min-width:0\"><input type=\"text\" id=\"nameIn\" maxlength=\"18\" value=\"" + esc(m.name) + "\" aria-label=\"Player name\" autocomplete=\"off\"></div></div>" +
     "<div class=\"fameline\"><b>" + esc(li.title) + "</b><span>" + (li.next ? li.toNext + " Fame to " + esc(li.next) : "Top of the bill!") + "</span></div>" +
     "<div class=\"fame\"><i style=\"width:" + Math.round(li.pct * 100) + "%\"></i></div></div>";
 
@@ -110,7 +110,7 @@ function showLobby() {
   h += "<p class=\"empty\" style=\"text-align:center;margin-top:18px\">" + (DB.online && DB.online.status() === "synced" ? "☁️ Progress is saved to your player account." : "Progress is saved on this device.") + "</p></div>";
 
   var el = $("#lobby"); el.innerHTML = h; show("#lobby");
-  $("#nameIn").addEventListener("change", function () { m.name = this.value.trim() || "Contestant"; DB.meta.commit(); showLobby(); });
+  $("#nameIn").addEventListener("change", function () { m.name = this.value.trim() || DB.DEFAULT_NAME; DB.meta.commit(); showLobby(); });
   $$("[data-play]", el).forEach(function (b) { b.addEventListener("click", function () { showContract(b.getAttribute("data-play")); }); });
   $$("[data-go]", el).forEach(function (b) {
     b.addEventListener("click", function () {

@@ -34,7 +34,7 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
   });
   await t("serves the game with security headers", async () => { const r = await call("GET", "/"); assert.strictEqual(r.s, 200); assert.match(r.text, /Deadbolt/); assert.match(r.h.get("content-security-policy"), /default-src 'self'/); assert.strictEqual(r.h.get("x-content-type-options"), "nosniff"); });
   await t("blocks path traversal", async () => { for (const p of ["/../server/index.js", "/%2e%2e/package.json", "/..%2fserver%2findex.js"]) { const r = await call("GET", p); assert.ok(r.s === 403 || r.s === 404, p + " -> " + r.s); assert.ok(!/createApp/.test(r.text)); } });
-  await t("register sanitises names", async () => { const a = await reg("<script>alert(1)</script>"); assert.strictEqual(a.s, 201); assert.ok(!/[<>()]/.test(a.name)); const b = await reg("   "); assert.strictEqual(b.name, "Contestant"); const c = await reg("x".repeat(80)); assert.strictEqual(c.name.length, 18); });
+  await t("register sanitises names", async () => { const a = await reg("<script>alert(1)</script>"); assert.strictEqual(a.s, 201); assert.ok(!/[<>()]/.test(a.name)); const b = await reg("   "); assert.strictEqual(b.name, "Bolttt"); const c = await reg("x".repeat(80)); assert.strictEqual(c.name.length, 18); });
   await t("save round-trips and bumps rev", async () => {
     const p = await reg("Ada"); const g0 = await call("GET", "/api/save", undefined, p.tok); assert.strictEqual(g0.j.rev, 0); assert.strictEqual(g0.j.save, null);
     const w = await call("PUT", "/api/save", { rev: 0, save: save({ bolts: 900, fame: 55 }), name: "Ada" }, p.tok); assert.strictEqual(w.j.rev, 1);

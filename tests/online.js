@@ -54,7 +54,7 @@ const until = async (page, fn, arg, ms = 8000) => { await page.waitForFunction(f
   await t("leaderboard screen shows the entry and hides the player code until asked", async () => {
     await A.page.evaluate((ep) => DBG.ui.showBoard(ep, false), TODAY_EP);
     await until(A.page, () => document.querySelector("#bdList .lb li"));
-    assert.match(await A.page.textContent("#bdList"), /Tester One|Contestant/);
+    assert.match(await A.page.textContent("#bdList"), /Tester One|Bolttt/);
     assert.ok(!(await A.page.textContent("#bdAcct")).includes(await A.page.evaluate(() => DBG.online.code())));
     await A.page.click("#pcodeShow");
     assert.ok((await A.page.textContent("#bdAcct")).includes(await A.page.evaluate(() => DBG.online.code())));
