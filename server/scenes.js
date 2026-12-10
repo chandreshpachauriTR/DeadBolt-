@@ -8,7 +8,7 @@ function loadScenes(wwwDir) {
   const win = { DB };
   win.window = win;
   const ctx = vm.createContext({ window: win, document: { createElementNS() { return { setAttribute() {}, appendChild() {} }; } } });
-  for (const f of ["study", "cafe", "garden", "library"]) {
+  for (const f of ["study", "cafe", "garden", "library", "newsroom"]) {
     vm.runInContext(fs.readFileSync(path.join(wwwDir, "js", "scenes", f + ".js"), "utf8"), ctx, { filename: f + ".js" });
   }
   const out = {};

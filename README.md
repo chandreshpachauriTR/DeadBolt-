@@ -2,12 +2,15 @@
 
 A daily escape-room puzzle for mobile. Host Milo Vance locks you in; the timer counts up and a pretend $50,000 prize pot drains. **Just a game: no real money, no prizes, nothing to buy.** Four sample rooms of rising difficulty (in production, one new room a day):
 
-| Ep | Set | Rounds | Clock | Pot rate |
-|----|-----|--------|-------|----------|
-| 1 | The Locked Study | 6 | 12:00 | 10/s |
-| 2 | Café Lumière (French café) | 7 | 14:00 | 12/s |
-| 3 | The Palace Garden | 8 | 16:00 | 15/s |
-| 4 | The Restricted Stacks (Hollowmere Academy library) | 9 | 18:00 | 20/s |
+| Room | Set | Rounds | Pot empties in |
+|------|-----|--------|----------------|
+| 1 | The Locked Study | 6 | 15:00 |
+| 2 | Café Lumière (French café) | 7 | 17:30 |
+| 3 | The Palace Garden | 8 | 20:00 |
+| 4 | The Restricted Stacks (Hollowmere Academy library) | 9 | 22:30 |
+| 5 | The Midnight Edition (newsroom at deadline) | 6 | 17:30 |
+
+Room 5 is set in a fictional news agency ("The Meridian Wire") with invented places and people, and its clues build on newsroom habits: checking a source's timeline, fact-checking figures, working out a real percentage, ordering photos by logic, and copy-editing. Add rooms by writing a scene in `www/js/scenes/` and listing it in `schedule.json`.
 
 Outside demo mode, rooms unlock in order. The library is an original wizard-school set (not the trademarked name); rename it in `www/js/scenes/library.js`.
 

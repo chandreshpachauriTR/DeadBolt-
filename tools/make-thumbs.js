@@ -8,7 +8,7 @@ const WWW = path.resolve(__dirname, "../www");
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await page.goto("file://" + WWW + "/index.html?debug=1");
   const out = await browser.newContext({ viewport: { width: 720, height: 300 } }); const shot = await out.newPage();
-  for (const id of ["study", "cafe", "garden", "library"]) {
+  for (const id of ["study", "cafe", "garden", "library", "newsroom"]) {
     await page.evaluate((i) => DBG.engine.start(i, "standard", false), id);
     await page.waitForTimeout(300);
     const svg = await page.evaluate(() => document.querySelector("#scene").outerHTML);

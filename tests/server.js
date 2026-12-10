@@ -22,7 +22,7 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
   const good = (ep, over) => Object.assign({ ep, prize: 20000, medal: "gold", used: 300, hints: 0, wrong: 1 }, over);
 
   console.log("server api");
-  await t("healthz and status", async () => { assert.strictEqual((await call("GET", "/healthz")).s, 200); const s = await call("GET", "/api/status"); assert.deepStrictEqual(s.j.episodes, ["study", "cafe", "garden", "library"]); assert.strictEqual(s.j.durable, false); });
+  await t("healthz and status", async () => { assert.strictEqual((await call("GET", "/healthz")).s, 200); const s = await call("GET", "/api/status"); assert.deepStrictEqual(s.j.episodes, ["study", "cafe", "garden", "library", "newsroom"]); assert.strictEqual(s.j.durable, false); });
   await t("status only claims durable storage when it is reachable", async () => {
     const mkSrv = async (store) => { const s = http.createServer(createApp({}, store)); await new Promise((r) => s.listen(0, "127.0.0.1", r)); return s; };
     const good = Object.assign(new FileStore(fs.mkdtempSync(path.join(os.tmpdir(), "db-test-"))), { kind: "dynamodb", durable: true });
@@ -76,9 +76,9 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
     assert.strictEqual((await call("GET", "/api/leaderboard?ep=nope")).s, 400);
   });
   await t("daily boards: only that day's puzzle, dated, and separate from all-time", async () => {
-    const sch = createSchedule(path.join(__dirname, "..", "www"), ["study", "cafe", "garden", "library"]);
+    const sch = createSchedule(path.join(__dirname, "..", "www"), ["study", "cafe", "garden", "library", "newsroom"]);
     const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-    const today = day(0), ep = sch.pick(today).ep, other = ["study", "cafe", "garden", "library"].find((e) => e !== ep);
+    const today = day(0), ep = sch.pick(today).ep, other = ["study", "cafe", "garden", "library", "newsroom"].find((e) => e !== ep);
     const a = await reg("Daily A"), b = await reg("Daily B"), c = await reg("Daily C"), d = await reg("Daily D"), e = await reg("Daily E");
     const r = await call("POST", "/api/runs", good(ep, { prize: 33000, date: today }), a.tok); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.rank, 1);
     await call("POST", "/api/runs", good(ep, { prize: 21000 }), b.tok);                                  // practice run, no date

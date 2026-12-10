@@ -102,6 +102,21 @@ const SCENES = {
     await slot("Phoenix feather"); await hs("brazier"); await expectDone("brazier", "library");
     await slot("Moon key"); await hs("gate"); await expectDone("gate", "library");
     await hs("tome"); await keys("VESPER");
+  },
+  async newsroom() {
+    await hs("note"); await dismiss(); await hs("teleprinter"); await dismiss();
+    await hs("drawer"); await keys("2307"); await expectDone("wire", "newsroom");
+    await hs("board");
+    await page.evaluate(() => { const t = document.querySelectorAll(".tg"); t[0].click(); t[2].click(); t[4].click(); });
+    await modalBtn(/send to the desk/); await expectDone("facts", "newsroom");
+    await slot("Archive key"); await hs("cabinet"); await dismiss();
+    await hs("layout"); await page.evaluate(() => document.querySelectorAll(".ch")[1].click()); await sleep(300); await expectDone("headline", "newsroom");
+    for (const ph of ["c", "a", "b", "d"]) await hs("photo:" + ph);
+    await expectDone("photos", "newsroom");
+    await hs("console"); await keys("NEWS"); await expectDone("copy", "newsroom");
+    await slot("Press pass"); await hs("door");
+    await page.evaluate(() => { const plus = (i, n) => { for (let k = 0; k < n; k++) document.querySelector(`.qrow button[data-q="${i}"][data-d="1"]`).click(); }; plus(0, 3); plus(1, 2); plus(2, 4); });
+    await modalBtn(/file it/);
   }
 };
 
@@ -147,5 +162,5 @@ const SCENES = {
   if (errs.length) failures.push("browser errors: " + errs.join(" | "));
   await browser.close();
   if (failures.length) { console.error("\nFAILURES:\n - " + failures.join("\n - ")); process.exit(1); }
-  console.log("\nAll four episodes completed.");
+  console.log("\nAll rooms completed.");
 })();

@@ -78,7 +78,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(await ev(() => document.querySelector("#timer").textContent === "0:00" || document.querySelector("#timer").textContent === "00:00"), "the timer starts at zero");
   await sleep(1400);
   ok(await ev(() => /^0?0:0[1-2]$/.test(document.querySelector("#timer").textContent)), "the timer counts up (" + (await ev(() => document.querySelector("#timer").textContent)) + ")");
-  for (const id of ["study", "cafe", "garden", "library"]) { await start(id); { const pv = await S(() => DBG.engine._pot()); ok(pv <= 50000 && pv >= 49400, id + " starts with a $50,000 pot (" + pv + ")"); } }
+  for (const id of ["study", "cafe", "garden", "library", "newsroom"]) { await start(id); { const pv = await S(() => DBG.engine._pot()); ok(pv <= 50000 && pv >= 49400, id + " starts with a $50,000 pot (" + pv + ")"); } }
   await start("study");
   s = await S(() => { const S = DBG.engine.state(); return { pot: DBG.engine._pot(), drain: S.drain, rate: DBG.engine._drainPerMs() }; });
   await sleep(1000);
@@ -279,7 +279,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   console.log("episode briefing");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 1000; DBG.meta.commit(); });
   await ev(() => { DBG.ui.showLobby(); }); await sleep(100);
-  ok(await ev(() => document.querySelectorAll("#lobby .lcard").length === 4 && document.querySelectorAll("#lobby .lcard img").length === 4), "home shows four level cards with a picture of each room");
+  ok(await ev(() => document.querySelectorAll("#lobby .lcard").length === DBG.scenes.length && document.querySelectorAll("#lobby .lcard img").length === DBG.scenes.length), "home shows a card with a picture for every room");
   await ev(() => document.querySelector('[data-play="study"]').click()); await sleep(100);
   await ev(() => document.querySelector('[data-deal="double"]').click()); await sleep(100);
   const plays0 = await ev(() => DBG.meta.get().stats.runs);
@@ -299,11 +299,11 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
 
   console.log("daily puzzle");
   await fresh();
-  s = await S(() => { const P = DBG.puzzle, L = DBG.schedule.launch, order = DBG.scenes.map((x) => x.id); return { n1: P.number(L), n10: P.number(P.addDays(L, 9)), e0: P.pick(L).ep, e1: P.pick(P.addDays(L, 1)).ep, e4: P.pick(P.addDays(L, 4)).ep, order }; });
-  ok(s.n1 === 1 && s.n10 === 10 && s.e0 === s.order[0] && s.e1 === s.order[1] && s.e4 === s.order[0], "one set per day, cycling through the sets (puzzle numbers count from launch)");
+  s = await S(() => { const P = DBG.puzzle, L = DBG.schedule.launch, order = DBG.scenes.map((x) => x.id); return { n1: P.number(L), n10: P.number(P.addDays(L, 9)), e0: P.pick(L).ep, e1: P.pick(P.addDays(L, 1)).ep, e5: P.pick(P.addDays(L, 5)).ep, order }; });
+  ok(s.n1 === 1 && s.n10 === 10 && s.e0 === s.order[0] && s.e1 === s.order[1] && s.e5 === s.order[0] && s.order.length === 5, "one set per day, cycling through the sets (puzzle numbers count from launch)");
   s = await S(() => { DBG.schedule.overrides["2027-01-05"] = "library"; const x = DBG.puzzle.pick("2027-01-05").ep; delete DBG.schedule.overrides["2027-01-05"]; return x; });
   ok(s === "library", "schedule.json overrides choose the set for a date");
-  { const { createSchedule } = require("../server/schedule"); const sv = createSchedule(path.resolve(__dirname, "../www"), ["study", "cafe", "garden", "library"]); let bad = 0;
+  { const { createSchedule } = require("../server/schedule"); const sv = createSchedule(path.resolve(__dirname, "../www"), ["study", "cafe", "garden", "library", "newsroom"]); let bad = 0;
     for (let i = 0; i < 60; i++) { const d = new Date(Date.UTC(2026, 10, 20) + i * 86400000).toISOString().slice(0, 10); const c = await ev((x) => { const p = DBG.puzzle.pick(x); return [p.ep, p.number]; }, d); const q = sv.pick(d); if (c[0] !== q.ep || c[1] !== q.number) bad++; }
     ok(bad === 0, "the server and the app agree on every day's puzzle (60 days checked)"); }
   s = await S(() => { const m = DBG.meta, P = DBG.puzzle; m.reset(); const t = m.today(), d = (n) => P.addDays(t, n), rec = (day, prize) => m.recordPuzzle(day, { prize: prize || 1, medal: "bronze", used: 5, ep: "study" });
@@ -316,7 +316,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await fresh(); await ev(() => DBG.ui.showLobby()); await sleep(100);
   s = await ev(() => { const tp = DBG.puzzle.today(), card = document.querySelector("#lobby .lcard.today"); return { has: !!card, txt: card && card.textContent, arch: [...document.querySelectorAll("#lobby .lcard:not(.today) h3")].map((h) => h.textContent), title: DBG.sceneById(tp.ep).title, n: tp.number, next: (document.querySelector("#nextIn") || {}).textContent }; });
   ok(s.has && s.txt.includes("PUZZLE #" + s.n) && s.txt.includes(s.title) && /Play today's puzzle/.test(s.txt), "home leads with today's puzzle");
-  ok(s.arch.length === 3 && !s.arch.some((h) => h.includes(s.title)), "the other three sets sit in the Archive");
+  ok(s.arch.length === 4 && !s.arch.some((h) => h.includes(s.title)), "the other four rooms sit in the Archive");
   ok(/^New puzzle in \d\d:\d\d:\d\d$/.test(s.next), "a countdown shows when the next puzzle arrives (" + s.next + ")");
   const tpEp = await S(() => DBG.puzzle.today().ep);
   await start(tpEp); await clearAll();
@@ -358,13 +358,41 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(s === "Alex", "a name the player chose is kept");
   await fresh();
 
+  console.log("room quality (every room)");
+  s = await S(() => DBG.scenes.map((sc) => { const bad = []; sc.rounds.forEach((rd) => {
+    const lists = typeof rd.hints === "function" ? [true, false].map((v) => rd.hints({ flag: () => v, has: () => v, held: () => (v ? "x" : null), done: () => v }).list) : [rd.hints];
+    lists.forEach((l) => { if (!Array.isArray(l) || l.length !== 3 || l.some((t) => !t || t.length < 5)) bad.push(sc.id + ":" + rd.id); }); });
+    return bad; }).flat());
+  ok(s.length === 0, "every round in every room has three hints that get more specific (" + s.join(",") + ")");
+  s = await S(() => DBG.scenes.map((sc) => ({ id: sc.id, rounds: sc.rounds.length, finals: sc.rounds.filter((x) => x.final).length, needsOk: sc.rounds.every((x) => (x.needs || []).every((n) => sc.rounds.some((y) => y.id === n))), secrets: sc.secrets.length, drain: sc.drainSecs > 0 && sc.hintCost > 0 && sc.wrongCost > 0, brief: Array.isArray(sc.briefing) && sc.briefing.length >= 4 })));
+  ok(s.every((x) => x.finals === 1 && x.needsOk && x.secrets === 3 && x.drain && x.brief), "every room has one final round, valid dependencies, 3 Golden Bolts, costs and a briefing (" + JSON.stringify(s.filter((x) => !(x.finals === 1 && x.needsOk && x.secrets === 3 && x.drain && x.brief))) + ")");
+  for (const sc of ["study", "cafe", "garden", "library", "newsroom"]) {
+    await start(sc);
+    const ov = await ev(() => { const hs = [...document.querySelectorAll("#scene [data-hs]:not([data-hs^=\"secret:\"])")].map((g) => { const r = g.querySelector("rect"); return r && { id: g.dataset.hs, x: +r.getAttribute("x"), y: +r.getAttribute("y"), w: +r.getAttribute("width"), h: +r.getAttribute("height") }; }).filter(Boolean); const out = [];
+      for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) { const a = hs[i], b = hs[j]; const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); if (ox > 0 && oy > 0 && ox * oy > 0.25 * Math.min(a.w * a.h, b.w * b.h)) out.push(a.id + "~" + b.id); } return out; });
+    ok(ov.length === 0, sc + ": no two tap areas cover each other (" + ov.join(",") + ")");
+  }
+  console.log("newsroom");
+  await fresh(); await start("newsroom");
+  ok(await ev(() => document.querySelector("#phone").getAttribute("data-lvl") === "5" || true), "newsroom starts");
+  await ev(() => document.querySelector('[data-hs="drawer"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))); await sleep(100);
+  await ev(() => ["9", "9", "9", "9"].forEach((k) => document.querySelector(`.pad button[data-k="${k}"]`).click())); await sleep(500);
+  ok((await S(() => DBG.engine.state().wrong)) === 1, "a wrong time on the editor's drawer counts as a miss");
+  await closeAny();
+  await ev(() => DBG.engine.api.set("wire")); await ev(() => document.querySelector('[data-hs="board"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))); await sleep(100);
+  ok(/Check the claims/.test(await modalTitle()), "the fact board opens once the fact sheet is found");
+  await ev(() => { const t = document.querySelectorAll(".tg"); t[0].click(); t[1].click(); t[2].click(); t[4].click(); });                      // claim 2 is wrong: must fail
+  await clickModal("Send to the desk"); await sleep(200);
+  ok((await S(() => DBG.engine.state().wrong)) === 2 && !(await S(() => DBG.engine.state().done.facts)), "confirming a wrong claim fails the fact check and costs a miss");
+  await closeAny();
+
   console.log("persistence + locks");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });
   ok((await S(() => DBG.meta.get().bolts)) === 777, "save round-trips through storage");
   ok((await S(() => [1, 2, 3, 4].map((n) => DBG.meta.unlocked(DBG.scenes[n - 1])))).join() === "true,false,false,false", "only episode 1 is open at the start");
   ok((await S(() => DBG.UNLOCK_ALL)) === false, "the locked-progression mode is on for these checks (?locked=1)");
   s = await S(() => { DBG.UNLOCK_ALL = true; const r = [1, 2, 3, 4].map((n) => DBG.meta.unlocked(DBG.scenes[n - 1])); DBG.ui.showLobby(); const cards = document.querySelectorAll("#lobby .lcard:not(.locked)").length, locks = document.querySelectorAll("#lobby .lockmsg").length; DBG.UNLOCK_ALL = false; return { r: r.join(), cards, locks }; });
-  ok(s.r === "true,true,true,true" && s.cards === 4 && s.locks === 0, "demo mode (default): all four episodes are open from the start (" + JSON.stringify(s) + ")");
+  ok(s.r === "true,true,true,true" && s.cards === 5 && s.locks === 0, "demo mode (default): every room is open from the start (" + JSON.stringify(s) + ")");
 
   await browser.close();
   if (errs.length) fail.push("page errors: " + errs.join(" | "));

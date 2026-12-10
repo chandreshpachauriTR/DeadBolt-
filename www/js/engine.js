@@ -8,7 +8,7 @@ var SLOTS = 6;
 /* Crowd Heat: the in-run streak multiplier */
 var HEAT = [1, 1.5, 2, 3];
 var HEAT_DRAIN = [1, 0.85, 0.7, 0.5];            // a hotter crowd slows the pot's drain
-var EP_REWARD = [1, 1.25, 1.5, 2];                // harder episodes pay more Bolts and Fame
+var EP_REWARD = [1, 1.25, 1.5, 2, 1.25];                // harder episodes pay more Bolts and Fame
 var HEAT_NAME = ["Cold crowd", "Warming up", "Hot crowd", "ON FIRE"];
 DB.HEAT = HEAT; DB.HEAT_DRAIN = HEAT_DRAIN; DB.HEAT_NAME = HEAT_NAME;
 
@@ -298,7 +298,7 @@ function togglesModal(o) {
   if (checkJam(o.title, o.id || o.title)) return;
   var st = o.labels.map(function () { return false; });
   var html = "<p>" + esc(o.intro) + "</p><div class=\"toggles\">" + o.labels.map(function (l, i) {
-    return "<button class=\"tg\" data-t=\"" + i + "\" aria-pressed=\"false\"><span class=\"knob\"></span><b>" + esc(l) + "</b><em>CLOSED</em></button>";
+    return "<button class=\"tg\" data-t=\"" + i + "\" aria-pressed=\"false\"><span class=\"knob\"></span><b>" + esc(l) + "</b><em>" + esc((o.states || ["CLOSED", "OPEN"])[0]) + "</em></button>";
   }).join("") + "</div>";
   openModal(o.title, html, [{ label: "Step away" }, { label: o.go || "Open the valves", primary: true }]);
   var bar = $("#mbtn"), tryBtn = bar.querySelectorAll("button")[1];
@@ -306,7 +306,7 @@ function togglesModal(o) {
   $$(".tg", $("#mb")).forEach(function (b) {
     b.addEventListener("click", function () {
       var i = +b.getAttribute("data-t"); st[i] = !st[i]; sfx.click();
-      b.setAttribute("aria-pressed", String(st[i])); b.querySelector("em").textContent = st[i] ? "OPEN" : "CLOSED";
+      b.setAttribute("aria-pressed", String(st[i])); b.querySelector("em").textContent = (o.states || ["CLOSED", "OPEN"])[st[i] ? 1 : 0];
     });
   });
   fresh.addEventListener("click", function () {
@@ -394,7 +394,7 @@ var G = {
   /* scene art is looked up inside the scene only, so an id in the art can never hit the app's own UI */
   show: function (id) { var e = sceneEl(id); if (e) e.removeAttribute("display"); },
   hide: function (id) { var e = sceneEl(id); if (e) e.setAttribute("display", "none"); },
-  attr: function (id, k, v) { var e = $("#" + id); if (e) e.setAttribute(k, v); },
+  attr: function (id, k, v) { var e = sceneEl(id) || $("#" + id); if (e) e.setAttribute(k, v); },
   shake: function (sel) { var g = $(sel); if (g) { g.classList.remove("shake"); void g.offsetWidth; g.classList.add("shake"); } },
   need: function (flag, msg, title) { if (S.f[flag]) return true; examine(title || "Out of reach", msg); return false; },
   tone: function (i) { sfx.note(i); },
