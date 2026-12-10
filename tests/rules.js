@@ -204,8 +204,8 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(s.d === true, "Director's Cut earned for all 3 Golden Bolts + Gold or better");
   await start("study"); ok((await S(() => !document.querySelector('[data-hs="secret:rug"]'))), "found Golden Bolts do not glint on replay");
   await fresh();
-  const sp = await S(() => DBG.meta.spotlightId()); ok(sp === "study", "only the first episode can be the spotlight on day one");
-  await start("study"); await clearAll(); await sleep(1500);
+  const sp = await S(() => DBG.meta.spotlightId()); ok(sp === (await S(() => DBG.puzzle.today().ep)), "the spotlight is today's daily puzzle");
+  await start(sp); await clearAll(); await sleep(1500);
   s = await S(() => ({ done: DBG.meta.get().spotlightDone, today: DBG.meta.today() }));
   ok(s.done === s.today, "spotlight is consumed after the first escape of the day");
   s = await S(() => { DBG.meta.reset(); const ups = DBG.meta.addFame(350); return { ups, b: DBG.meta.get().bolts, c: DBG.meta.get().crates }; });
@@ -225,7 +225,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await clickModal("No, keep going"); await sleep(100);
   ok((await S(() => DBG.engine.state().hints)) === 0 && (await potOf()) >= pot0 - 20, "No costs nothing");
   await hintBtn(); await sleep(100); await clickModal("Yes, use a hint"); await sleep(150);
-  ok(/Dex's hint/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "Yes spends the hint and opens the hint dialog");
+  ok(/Milo's hint/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "Yes spends the hint and opens the hint dialog");
   ok(await ev(() => /Desk drawer|Stopped Clock|stuck|stopped/i.test(document.querySelector("#mb").textContent)), "the dialog shows the hint text for the current puzzle");
   ok((await potOf()) <= pot0 - 750, "the hint cost comes off the pot");
   await clickModal("Got it"); await sleep(100);
@@ -243,7 +243,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   console.log("layout: bag + host");
   ok(await ev(() => { const bar = document.querySelector(".appbar"); return bar.contains(document.querySelector("#bagBtn")) && bar.contains(document.querySelector("#hintBtn")); }), "bag and hint live in the top bar, not floating over the inventory");
   ok(await ev(() => !document.querySelector(".host") && !document.querySelector(".fabs")), "no permanent host banner and no floating buttons");
-  await ev(() => DBG.engine.api.say(null, "Test line from Dex")); await sleep(80);
+  await ev(() => DBG.engine.api.say(null, "Test line from Milo")); await sleep(80);
   ok(await ev(() => !document.querySelector("#hostsay").hidden && /Test line/.test(document.querySelector("#hostsay").textContent)), "host reactions appear briefly over the room");
 
   console.log("inventory switching");
@@ -295,6 +295,48 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(await ev(() => !document.querySelector("#game").hidden && document.querySelector("#cine").hidden) && (await ev(() => DBG.meta.get().stats.runs)) === plays0 + 1, "Begin starts the run");
   ok((await ev(() => DBG.meta.get().bolts)) === 700, "the Double or Nothing stake is taken only when the run begins");
   ok(await ev(() => document.querySelector("#phone").getAttribute("data-lvl") === "1"), "the game screen is themed for the episode");
+
+
+  console.log("daily puzzle");
+  await fresh();
+  s = await S(() => { const P = DBG.puzzle, L = DBG.schedule.launch, order = DBG.scenes.map((x) => x.id); return { n1: P.number(L), n10: P.number(P.addDays(L, 9)), e0: P.pick(L).ep, e1: P.pick(P.addDays(L, 1)).ep, e4: P.pick(P.addDays(L, 4)).ep, order }; });
+  ok(s.n1 === 1 && s.n10 === 10 && s.e0 === s.order[0] && s.e1 === s.order[1] && s.e4 === s.order[0], "one set per day, cycling through the sets (puzzle numbers count from launch)");
+  s = await S(() => { DBG.schedule.overrides["2027-01-05"] = "library"; const x = DBG.puzzle.pick("2027-01-05").ep; delete DBG.schedule.overrides["2027-01-05"]; return x; });
+  ok(s === "library", "schedule.json overrides choose the set for a date");
+  { const { createSchedule } = require("../server/schedule"); const sv = createSchedule(path.resolve(__dirname, "../www"), ["study", "cafe", "garden", "library"]); let bad = 0;
+    for (let i = 0; i < 60; i++) { const d = new Date(Date.UTC(2026, 10, 20) + i * 86400000).toISOString().slice(0, 10); const c = await ev((x) => { const p = DBG.puzzle.pick(x); return [p.ep, p.number]; }, d); const q = sv.pick(d); if (c[0] !== q.ep || c[1] !== q.number) bad++; }
+    ok(bad === 0, "the server and the app agree on every day's puzzle (60 days checked)"); }
+  s = await S(() => { const m = DBG.meta, P = DBG.puzzle; m.reset(); const t = m.today(), d = (n) => P.addDays(t, n), rec = (day, prize) => m.recordPuzzle(day, { prize: prize || 1, medal: "bronze", used: 5, ep: "study" });
+    const a = rec(d(-3)), b = rec(d(-2)), c = rec(d(-1)), again = rec(d(-1), 9), alive = m.puzzleStreak(), e = rec(t);
+    m.reset(); rec(d(-6)); rec(d(-5)); const two = m.get().puzzle.streak; rec(d(-2)); const afterGap = m.get().puzzle.streak, best = m.get().puzzle.best, dead = m.puzzleStreak();
+    return { a: a.streak, b: b.streak, c: c.streak, again: [again.first, again.streak], alive, e: e.streak, two, afterGap, best, dead }; });
+  ok(s.a === 1 && s.b === 2 && s.c === 3 && s.e === 4, "finishing the daily puzzle on consecutive days builds the streak (" + [s.a, s.b, s.c, s.e] + ")");
+  ok(s.again[0] === false && s.again[1] === 3 && s.alive === 3, "a second solve on the same day does not add to the streak");
+  ok(s.two === 2 && s.afterGap === 1 && s.best === 2 && s.dead === 0, "a missed day resets the streak, the best is kept, and a dead streak shows 0");
+  await fresh(); await ev(() => DBG.ui.showLobby()); await sleep(100);
+  s = await ev(() => { const tp = DBG.puzzle.today(), card = document.querySelector("#lobby .lcard.today"); return { has: !!card, txt: card && card.textContent, arch: [...document.querySelectorAll("#lobby .lcard:not(.today) h3")].map((h) => h.textContent), title: DBG.sceneById(tp.ep).title, n: tp.number, next: (document.querySelector("#nextIn") || {}).textContent }; });
+  ok(s.has && s.txt.includes("PUZZLE #" + s.n) && s.txt.includes(s.title) && /Play today's puzzle/.test(s.txt), "home leads with today's puzzle");
+  ok(s.arch.length === 3 && !s.arch.some((h) => h.includes(s.title)), "the other three sets sit in the Archive");
+  ok(/^New puzzle in \d\d:\d\d:\d\d$/.test(s.next), "a countdown shows when the next puzzle arrives (" + s.next + ")");
+  const tpEp = await S(() => DBG.puzzle.today().ep);
+  await start(tpEp); await clearAll();
+  for (let i = 0; i < 40 && await ev(() => document.querySelector("#end").hidden); i++) await sleep(150);
+  s = await S(() => ({ solved: DBG.meta.puzzleSolved(), streak: DBG.meta.puzzleStreak(), box: (document.querySelector(".dailybox") || {}).textContent, share: !!document.querySelector("#enShare") }));
+  ok(s.solved && s.streak === 1 && /Daily puzzle #\d+/.test(s.box) && s.share, "solving today's puzzle records it, shows the streak and offers Share (" + (s.box || "").trim() + ")");
+  await ev(() => DBG.ui.showLobby()); await sleep(100);
+  ok(await ev(() => /Solved/.test(document.querySelector("#lobby .lcard.today .solved").textContent) && /Play again for a better score/.test(document.querySelector("#lobby .lcard.today").textContent)), "the Today card shows the solved result");
+  s = await S(() => { DBG.meta.get().name = "Zed Q"; const text = DBG.puzzle.shareText({ sc: DBG.sceneById("cafe"), prize: 31200, medal: "gold", used: 522, potLeft: 31200, hints: 1, wrong: 2, maxHeat: 2, daily: { number: 9, streak: 3 } });
+    const practice = DBG.puzzle.shareText({ sc: DBG.sceneById("cafe"), prize: 0, medal: "none", used: 900, potLeft: 0, hints: 0, wrong: 0, maxHeat: 0, daily: null }); return { text, practice }; });
+  ok(/^Deadbolt #9 · Café Lumière/.test(s.text) && /🥇 Gold Bolt · \$31,200 · ⏱ 8:42/.test(s.text) && /🟩{6}⬜{4}/u.test(s.text) && /💡 1 hint · ❌ 2 misses · 🔥 ×2/.test(s.text) && /🔥 3-day streak/.test(s.text), "the share text has the puzzle number, result, pot bar and streak");
+  ok(!/Zed/.test(s.text) && !/Zed/.test(s.practice) && /\(practice\)/.test(s.practice) && /⬜{10}/.test(s.practice), "the share text never includes the player's name; practice runs are labelled");
+
+  console.log("crate screen");
+  await fresh(); await ev(() => DBG.ui.showLobby()); await ev(() => DBG.ui.showCrates()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#crBack") && document.querySelector("#crClose").getAttribute("aria-label") === "Close" && /Close/.test(document.querySelector("#crClose2").textContent)), "the crate screen has Close buttons (top and bottom) instead of Back");
+  await ev(() => document.querySelector("#crClose2").click()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#lobby").hidden && document.querySelector("#crateScreen").hidden), "Close returns to the lobby");
+  await ev(() => DBG.ui.showCrates()); await ev(() => document.querySelector("#crClose").click()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#lobby").hidden), "the top ✕ closes it too");
 
   console.log("persistence + locks");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });

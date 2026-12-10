@@ -1,6 +1,6 @@
 # Deadbolt
 
-An escape-room game show for mobile. Host Dex Marlowe locks you in; the clock runs and the prize pot drains. Four episodes of rising difficulty:
+An escape-room game show for mobile. Host Milo Vance locks you in; the clock runs and the prize pot drains. Four episodes of rising difficulty:
 
 | Ep | Set | Rounds | Clock | Pot rate |
 |----|-----|--------|-------|----------|
@@ -27,6 +27,15 @@ It is a static offline PWA in `www/`. Run `npm start`, or just open `www/index.h
 - **Daily Green Room:** 7-day streak (pay 250 Bolts to save a missed day; day 7 = Golden Crate). **Daily Spotlight** episode: 2× Bolts, +25 Fame.
 - **Golden Bolts:** 3 hidden per set. All 3 plus Gold+ earns a Director's Cut crate.
 - Later episodes pay more Bolts and Fame for the same pot (×1, ×1.25, ×1.5, ×2).
+
+## Daily puzzle
+One set a day, like a daily crossword. The home screen leads with **Today's puzzle** (puzzle number, a countdown to the next one, your streak) and keeps the other sets in an **Archive** for practice.
+- **Schedule:** `www/schedule.json` sets the launch date, the order the sets rotate in, and optional per-date overrides (`"overrides": {"2026-12-24": "library"}`). It is plain date arithmetic, so it works offline and needs no server. A new set still needs a scene file in `www/js/scenes/`.
+- **Puzzle streak:** finishing today's puzzle (even with an empty pot) extends the streak; a missed day resets it, the best streak is kept. Only today's puzzle counts, practice runs do not.
+- **Spotlight:** today's puzzle pays double Bolts on the first clear of the day.
+- **Share:** the end screen has a Share button (native share sheet, or copy to clipboard): puzzle number, result, a pot bar and the streak. It never includes the player's name.
+- **Daily leaderboard:** the Leaderboards screen has a Today tab with that day's puzzle board (the server checks the score is for that day's puzzle, within one day of the server date). It still also counts toward the all-time board.
+- **Demo mode:** all four sets are open from the start (`DB.UNLOCK_ALL` in `www/js/core.js`, or `?locked=1` for the old unlock chain). `?debug=1&puzzle=cafe` forces today's puzzle for testing.
 
 ## Online play (server)
 `server/` is a dependency-light Node server that serves the game and a small JSON API. Players get an anonymous account on first launch (no sign-up), their progress syncs to the server, and each episode has a global leaderboard. The game still works fully offline; the lobby shows whether cloud save is on.
@@ -78,6 +87,6 @@ docker build -t deadbolt . && docker run --rm -p 8080:8080 deadbolt
 
 ## Tests
 ```bash
-npm test     # API (16) + rule checks (59) + playthrough of all 4 episodes + browser/server end-to-end (8)
+npm test     # API + rule checks + playthrough of all 4 episodes + browser/server end-to-end
 ```
 Set `CHROMIUM_PATH` if Playwright can't find its browser.

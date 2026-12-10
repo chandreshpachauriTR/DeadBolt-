@@ -1,6 +1,7 @@
 /* API tests: node tests/server.js  (no browser, no network; uses a temp file store) */
 "use strict";
 const http = require("http"), os = require("os"), path = require("path"), fs = require("fs"), assert = require("assert");
+const { createSchedule } = require("../server/schedule");
 const { createApp } = require("../server/index"), { FileStore } = require("../server/store"), { maxPrize } = require("../server/rules"), { loadScenes } = require("../server/scenes");
 
 let pass = 0;
@@ -73,6 +74,22 @@ const t = async (name, fn) => { try { await fn(); pass++; console.log("  ok  " +
     assert.deepStrictEqual(lb.j.rows.map((r) => r.name), ["Kim", "Jo"]); assert.deepStrictEqual(lb.j.rows.map((r) => r.me), [false, true]); assert.strictEqual(lb.j.you.rank, 2);
     assert.ok(!JSON.stringify(lb.j).includes(a.id), "public board must not leak player ids");
     assert.strictEqual((await call("GET", "/api/leaderboard?ep=nope")).s, 400);
+  });
+  await t("daily boards: only that day's puzzle, dated, and separate from all-time", async () => {
+    const sch = createSchedule(path.join(__dirname, "..", "www"), ["study", "cafe", "garden", "library"]);
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const today = day(0), ep = sch.pick(today).ep, other = ["study", "cafe", "garden", "library"].find((e) => e !== ep);
+    const a = await reg("Daily A"), b = await reg("Daily B"), c = await reg("Daily C"), d = await reg("Daily D"), e = await reg("Daily E");
+    const r = await call("POST", "/api/runs", good(ep, { prize: 33000, date: today }), a.tok); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.rank, 1);
+    await call("POST", "/api/runs", good(ep, { prize: 21000 }), b.tok);                                  // practice run, no date
+    const daily = await call("GET", "/api/leaderboard?ep=" + ep + "&date=" + today, undefined, a.tok);
+    assert.deepStrictEqual(daily.j.rows.map((x) => x.name), ["Daily A"]); assert.strictEqual(daily.j.date, today);
+    const allTime = await call("GET", "/api/leaderboard?ep=" + ep); assert.ok(allTime.j.rows.some((x) => x.name === "Daily A") && allTime.j.rows.some((x) => x.name === "Daily B"), "a daily score also counts all-time");
+    assert.strictEqual((await call("POST", "/api/runs", good(other, { date: today }), c.tok)).s, 422, "a different set is not that day's puzzle");
+    assert.strictEqual((await call("POST", "/api/runs", good(ep, { date: "2026-13-45" }), d.tok)).s, 422, "malformed date");
+    assert.strictEqual((await call("POST", "/api/runs", good(ep, { date: day(5) }), e.tok)).s, 422, "a date far from today is refused");
+    assert.strictEqual((await call("GET", "/api/leaderboard?ep=" + ep + "&date=nope")).s, 400);
+    const empty = await call("GET", "/api/leaderboard?ep=" + ep + "&date=2020-01-01"); assert.strictEqual(empty.s, 200); assert.strictEqual(empty.j.rows.length, 0);
   });
   await t("a worse later run never lowers the best", async () => {
     const p = await reg("Lou"); const st = new FileStore(dir); await st.upsertScore("library", { playerId: p.id, name: "Lou", value: 900, at: 1 }); await st.upsertScore("library", { playerId: p.id, name: "Lou", value: 100, at: 2 });

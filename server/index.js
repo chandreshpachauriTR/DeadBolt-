@@ -3,7 +3,7 @@
  * CORS_ORIGINS (comma list, for the Android app), TRUST_PROXY=1 when behind a load balancer. */
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
-const { createStore } = require("./store"), { loadScenes } = require("./scenes"), rules = require("./rules");
+const { createStore } = require("./store"), { loadScenes } = require("./scenes"), rules = require("./rules"), { createSchedule, isDate, withinOneDay } = require("./schedule");
 
 const WWW = path.resolve(__dirname, "..", "www");
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json",
@@ -12,7 +12,7 @@ const BOARDS_CACHE_MS = 10000, MIN_RUN_GAP_MS = 15000;
 
 function createApp(env, store) {
   env = env || process.env; store = store || createStore(env);
-  const scenes = loadScenes(WWW);
+  const scenes = loadScenes(WWW), schedule = createSchedule(WWW, Object.keys(scenes));
   const origins = (env.CORS_ORIGINS || "https://localhost,http://localhost,capacitor://localhost").split(",").map((s) => s.trim());
   const hits = new Map(), lastRun = new Map(), boardCache = new Map();
 
@@ -93,17 +93,25 @@ function createApp(env, store) {
       const b = await readJson(req), why = rules.checkRun(scenes, b);
       if (why) return [422, { error: why }];
       lastRun.set(p.id, now); if (lastRun.size > 50000) lastRun.clear();
-      await store.upsertScore(b.ep, { playerId: p.id, name: p.name, value: b.prize, medal: b.medal, used: b.used, at: now });
+      const entry = { playerId: p.id, name: p.name, value: b.prize, medal: b.medal, used: b.used, at: now };
+      if (b.date !== undefined) {                                   // a daily-puzzle score: must be for that day's puzzle
+        if (!isDate(b.date) || !withinOneDay(b.date)) return [422, { error: "bad date" }];
+        if (schedule.pick(b.date).ep !== b.ep) return [422, { error: "not that day's puzzle" }];
+        await store.upsertScore(b.ep + "@" + b.date, entry); boardCache.delete(b.ep + "@" + b.date);
+      }
+      await store.upsertScore(b.ep, entry);
       boardCache.delete(b.ep);
-      const rows = await board(b.ep), i = rows.findIndex((r) => r.playerId === p.id);
+      const key = b.date !== undefined ? b.ep + "@" + b.date : b.ep, rows = await board(key), i = rows.findIndex((r) => r.playerId === p.id);
       return [200, { ok: true, rank: i < 0 ? null : i + 1 }];
     },
 
     "GET /api/leaderboard": async (req, res, ip, url) => {
       const ep = url.searchParams.get("ep"); if (!scenes[ep]) return [400, { error: "unknown episode" }];
+      const date = url.searchParams.get("date"); if (date !== null && !isDate(date)) return [400, { error: "bad date" }];
+      const key = date ? ep + "@" + date : ep;
       const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get("limit"), 10) || 20));
-      const me = await auth(req), rows = await board(ep);
-      return [200, { ep, rows: rows.slice(0, limit).map((r, i) => ({ rank: i + 1, name: r.name, value: r.value, medal: r.medal, used: r.used, me: !!me && me.id === r.playerId })),
+      const me = await auth(req), rows = await board(key);
+      return [200, { ep, date: date || undefined, rows: rows.slice(0, limit).map((r, i) => ({ rank: i + 1, name: r.name, value: r.value, medal: r.medal, used: r.used, me: !!me && me.id === r.playerId })),
         you: me ? (() => { const i = rows.findIndex((r) => r.playerId === me.id); return i < 0 ? null : { rank: i + 1, value: rows[i].value }; })() : null }];
     }
   };

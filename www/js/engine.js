@@ -14,10 +14,10 @@ DB.HEAT = HEAT; DB.HEAT_DRAIN = HEAT_DRAIN; DB.HEAT_NAME = HEAT_NAME;
 
 /* Sponsor contracts: each one is a benefit with a catch */
 DB.CONTRACTS = [
-  { id: "standard", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", slow: 0, mult: 1, noHints: false, stake: 0 },
-  { id: "chronos", icon: "⌚", name: "Chronos Watches", pro: "The pot drains 25% slower.", con: "Every payout is ×0.8.", slow: 0.25, mult: 0.8, noHints: false, stake: 0 },
-  { id: "highroller", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", slow: 0, mult: 1.5, noHints: true, stake: 0 },
-  { id: "double", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", slow: 0, mult: 1, noHints: false, stake: 300 }
+  { id: "standard", short: "Standard rules", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", slow: 0, mult: 1, noHints: false, stake: 0 },
+  { id: "chronos", short: "Slower drain · pays ×0.8", icon: "⌚", name: "Chronos Watches", pro: "The pot drains 25% slower.", con: "Every payout is ×0.8.", slow: 0.25, mult: 0.8, noHints: false, stake: 0 },
+  { id: "highroller", short: "Pays ×1.5 · no hints", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", slow: 0, mult: 1.5, noHints: true, stake: 0 },
+  { id: "double", short: "Stake 300 · win 900", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", slow: 0, mult: 1, noHints: false, stake: 300 }
 ];
 
 DB.LINES = {
@@ -71,7 +71,7 @@ function say(key, raw) {
   clearTimeout(S.hostT); S.hostT = setTimeout(function () { el.hidden = true; }, 3800 + txt.length * 28);
 }
 var HOST_SVG = '<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="40" fill="var(--panel2)"/><path d="M8 80C10 60 26 56 40 56S70 60 72 80Z" fill="#2b1f66"/><path d="M32 56L40 70L48 56Z" fill="#fff"/><path d="M33 62L40 66L47 62L47 70L40 66L33 70Z" fill="#ff4f86"/><circle cx="40" cy="36" r="17" fill="#e8b48c"/><path d="M22 34C20 14 46 8 58 24C60 28 59 32 58 34C54 26 40 24 22 34Z" fill="#2b1a12"/><circle cx="34" cy="37" r="2" fill="#2b1a12"/><circle cx="46" cy="37" r="2" fill="#2b1a12"/><path d="M32 44Q40 52 48 44Z" fill="#fff" stroke="#8a3a2a" stroke-width="1.5"/><rect x="60" y="48" width="4" height="22" rx="2" fill="#888" transform="rotate(20 62 58)"/><circle cx="66" cy="46" r="5" fill="#ffc53d"/></svg>';
-function hostRow(html) { return '<div class="hostrow">' + HOST_SVG + '<div class="bubble"><div class="who">Dex Marlowe, your host</div>' + html + '</div></div>'; }
+function hostRow(html) { return '<div class="hostrow">' + HOST_SVG + '<div class="bubble"><div class="who">Milo Vance, your host</div>' + html + '</div></div>'; }
 var toastT = 0;
 function toast(html, kind) {
   var t = $("#toast"); t.innerHTML = html; t.className = "toast " + (kind || ""); t.hidden = false;
@@ -175,7 +175,7 @@ function flushQueue() { if (!S || modalOpen() || !S.queue.length || S.phase !== 
 function examine(title, text, note) { sfx.click(); openModal(title, "<p>" + esc(text) + "</p>"); if (note) addNote(note); }
 function lootModal(title, intro, item, after) {
   var it = S.sc.items[item];
-  openModal(title, "<p>" + esc(intro) + "</p><div class=\"loot\"><span>" + it.icon + "</span><div><b>" + esc(itemName(it)) + "</b><br>Added to your inventory.</div></div>", [{ label: "Nice", primary: true, fn: after }]);
+  openModal(title, "<p>" + esc(intro) + "</p><div class=\"loot item\"><span>" + it.icon + "</span><div><b>" + esc(itemName(it)) + "</b><br>Added to your inventory.</div></div>", [{ label: "Nice", primary: true, fn: after }]);
 }
 
 /* ---------- state helpers used by scenes ---------- */
@@ -481,7 +481,7 @@ function hintListHtml(skipLast) {
 function showHint(e) {
   var pips = [0, 1, 2].map(function (i) { return "<i class=\"" + (i <= e.lv ? "on" : "") + "\"></i>"; }).join("");
   var older = hintListHtml(true);
-  openModal("Dex's hint", hostRow("<div class=\"hpips\" aria-label=\"Hint " + (e.lv + 1) + " of 3\">" + pips + "<span>" + esc(e.round) + " · hint " + (e.lv + 1) + " of 3</span></div><p class=\"htext\">" + esc(e.text) + "</p>") +
+  openModal("Milo's hint", hostRow("<div class=\"hpips\" aria-label=\"Hint " + (e.lv + 1) + " of 3\">" + pips + "<span>" + esc(e.round) + " · hint " + (e.lv + 1) + " of 3</span></div><p class=\"htext\">" + esc(e.text) + "</p>") +
     (older ? "<details class=\"hold\"><summary>Earlier hints (" + (S.hintLog.length - 1) + ")</summary>" + older + "</details>" : ""),
     [{ label: "Got it", primary: true }], { pause: true });
 }
@@ -580,7 +580,7 @@ function settle(outcome) {
   var bolts = win ? Math.round(prize / 400 * f) + md.bolts : bank ? Math.round(prize / 600 * f) : 0;
   var fame = win ? Math.floor(prize / 600 * f) + md.fame : bank ? Math.floor(prize / 1200 * f) : 0;
   var crates = 0, lines = [], firstClear = win && ep.escapes === 0;
-  if (S.spotlight && win && !zero) { lines.push({ icon: "🔦", text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
+  if (S.spotlight && win && !zero) { lines.push({ icon: DB.icon("spot"), text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
   if (win) {
     crates = zero ? 0 : 1; if (md.rank >= 3) crates++; if (md.rank >= 4) crates++; if (firstClear && !zero) crates++;
     ep.escapes++; m.stats.escapes++;
@@ -593,11 +593,13 @@ function settle(outcome) {
     if (win && md.rank >= 2) { bolts += S.contract.stake * 3; lines.push({ icon: "🎲", text: "Double or Nothing paid off", v: "+" + S.contract.stake * 3 }); }
     else lines.push({ icon: "🎲", text: "Double or Nothing: stake lost", v: "−" + S.contract.stake });
   }
+  var daily = null, tp = DB.puzzle.today();
+  if (win && sc.id === tp.ep) { daily = DB.meta.recordPuzzle(tp.date, { prize: prize, medal: medal, used: elapsed(), ep: sc.id }); daily.number = tp.number; }
   m.bolts += bolts; m.crates += crates;
   var ups = DB.meta.addFame(fame);
   DB.meta.commit();
   return { outcome: outcome, medal: medal, prize: prize, bolts: bolts, fame: fame, crates: crates, ups: ups, lines: lines, firstClear: firstClear,
-    used: elapsed(), zero: zero, hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
+    used: elapsed(), zero: zero, daily: daily, potLeft: pot(), hints: S.hints, wrong: S.wrong, free: S.free, cleared: cleared(), total: sc.rounds.length,
     maxHeat: S.maxHeat, golden: S.goldenNow.length, assisted: S.assisted, left: S.sc.rounds.length - cleared(), sc: sc, offers: S.offers };
 }
 
