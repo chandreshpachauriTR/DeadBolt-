@@ -35,7 +35,7 @@ DB.PROPS = [
   { id: "plume",    name: "Peacock Plume",      icon: "🦚", rarity: "epic",      from: "Palace Garden" },
   { id: "inkwell",  name: "Enchanted Inkwell",  icon: "🖋️", rarity: "epic",      from: "Hollowmere" },
   { id: "clapper",  name: "Studio Clapperboard", icon: "🎬", rarity: "epic",     from: "Backstage" },
-  { id: "bolt",     name: "The Golden Deadbolt", icon: "🔒", rarity: "legendary", from: "Season 1" },
+  { id: "bolt",     name: "The Golden Deadbolt", icon: "🔒", rarity: "legendary", from: "Launch" },
   { id: "signet",   name: "Sun King's Signet",  icon: "👑", rarity: "legendary", from: "Palace Garden" }
 ];
 DB.DUP_BOLTS = { rare: 120, epic: 250, legendary: 600 };
@@ -117,10 +117,10 @@ DB.DAILY = [
   { kind: "bolts", n: 100,  label: "100 Bolts" },
   { kind: "booster", pool: ["eagle", "net"], label: "A booster" },
   { kind: "bolts", n: 200,  label: "200 Bolts" },
-  { kind: "crate", n: 1,    label: "A Prop Crate" },
+  { kind: "crate", n: 1,    label: "A Prop Case" },
   { kind: "bolts", n: 300,  label: "300 Bolts" },
   { kind: "booster", pool: ["minute", "whisper"], label: "A rare booster" },
-  { kind: "crate", n: 1, golden: true, label: "GOLDEN CRATE (Epic or better)" }
+  { kind: "crate", n: 1, golden: true, label: "GOLDEN CASE" }
 ];
 
 /* ---------- persistence ---------- */

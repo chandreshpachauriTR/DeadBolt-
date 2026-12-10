@@ -54,20 +54,20 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   console.log("banker");
   await fresh(); await start("study");
   await ev(() => { const g = DBG.engine.api; ["drawer", "cabinet"].forEach((id) => g.clear(id)); });
-  await sleep(300); ok(!(await modalTitle()).includes("Banker"), "no banker before halfway");
+  await sleep(300); ok(!(await modalTitle()).includes("Producer"), "the Producer does not call before halfway");
   await closeAny();
   await ev(() => DBG.engine.api.clear("books")); await sleep(300);
-  ok(/Banker/.test(await modalTitle()), "banker calls at the halfway point");
+  ok(/Producer/.test(await modalTitle()), "the Producer calls at the halfway point");
   const before = await S(() => { const S = DBG.engine.state(); return [S.playMs, S.drain]; }); await sleep(700);
   const after = await S(() => { const S = DBG.engine.state(); return [S.playMs, S.drain]; });
-  ok(before[0] === after[0] && before[1] === after[1], "timer and pot drain freeze while the Banker waits");
+  ok(before[0] === after[0] && before[1] === after[1], "timer and pot drain freeze while the Producer waits");
   const offer = await ev(() => document.querySelector(".offer b").textContent);
   const potNow = await S(() => DBG.engine._pot());
   ok(parseInt(offer.replace(/\D/g, ""), 10) < potNow, "offer (" + offer + ") is below the pot (" + potNow + ")");
   const bolts0 = await S(() => DBG.meta.get().bolts);
   await clickModal(/^Take/); await sleep(1200);
   s = await S(() => ({ end: document.querySelector("#end h2").textContent, ep: DBG.meta.ep("study"), crates: DBG.meta.get().crates, st: DBG.meta.get().stats, bolts: DBG.meta.get().bolts }));
-  ok(s.end === "You banked it.", "banking ends the run as banked (" + s.end + ")");
+  ok(s.end === "You cashed out.", "banking ends the run as banked (" + s.end + ")");
   ok(s.ep.escapes === 0 && s.crates === 1, "banked run earns no escape, no new crate");
   ok(s.st.banked === 1 && s.bolts > bolts0, "banked run still pays some Bolts");
   s = await S(() => DBG.meta.unlocked(DBG.sceneById("cafe")));
@@ -101,7 +101,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   ok(s.h2 === "You escaped!" && s.big === "$0" && s.ep.escapes === 1, "finishing with an empty pot still counts as an escape, with a $0 prize");
   ok(s.ep.medal === "none" && s.m.bolts === b0[0] && s.m.fame === b0[2] && s.m.crates === b0[1], "…and scores nothing: no medal, no Bolts, no Fame, no crate (" + JSON.stringify({ medal: s.ep.medal, bolts: [s.m.bolts, b0[0]], fame: [s.m.fame, b0[2]], crates: [s.m.crates, b0[1]] }) + ")");
   ok(s.unlocked === true, "…but the next episode still unlocks");
-  ok((await S(() => DBG.engine.state().offers)) === 0, "the Banker does not call on an empty pot");
+  ok((await S(() => DBG.engine.state().offers)) === 0, "the Producer does not call on an empty pot");
 
   console.log("medals");
   const medalRun = async (setup) => {

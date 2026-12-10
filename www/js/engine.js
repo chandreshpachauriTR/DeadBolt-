@@ -16,8 +16,8 @@ DB.HEAT = HEAT; DB.HEAT_DRAIN = HEAT_DRAIN; DB.HEAT_NAME = HEAT_NAME;
 DB.CONTRACTS = [
   { id: "standard", short: "Standard rules", icon: "🎤", name: "No sponsor", pro: "Standard rules.", con: "No risk, no extra reward.", slow: 0, mult: 1, noHints: false, stake: 0 },
   { id: "chronos", short: "Slower drain · pays ×0.8", icon: "⌚", name: "Chronos Watches", pro: "The pot drains 25% slower.", con: "Every payout is ×0.8.", slow: 0.25, mult: 0.8, noHints: false, stake: 0 },
-  { id: "highroller", short: "Pays ×1.5 · no hints", icon: "🎩", name: "Gilt & Co. High Roller", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", slow: 0, mult: 1.5, noHints: true, stake: 0 },
-  { id: "double", short: "Stake 300 · win 900", icon: "🎲", name: "Double or Nothing", pro: "Escape with Silver or better: win 900 Bolts.", con: "300 Bolts staked up front. Miss Silver and they're gone.", slow: 0, mult: 1, noHints: false, stake: 300 }
+  { id: "highroller", short: "Pays ×1.5 · no hints", icon: "🎩", name: "Gilt & Co. Headliner", pro: "Every payout is ×1.5.", con: "The host is gagged: hints are disabled.", slow: 0, mult: 1.5, noHints: true, stake: 0 },
+  { id: "double", short: "Entry 300 · earn 900", icon: "🎲", name: "Bonus Challenge", pro: "Finish with Silver or better: earn 900 Bolts.", con: "300 Bolt entry fee. Finish below Silver and it's lost.", slow: 0, mult: 1, noHints: false, stake: 300 }
 ];
 
 DB.LINES = {
@@ -29,7 +29,7 @@ DB.LINES = {
   wrongTool: ["That doesn't seem to work there."],
   jam: ["The lock jammed! Security needs ten seconds to reset it."],
   win: ["{n} walks out with the pot in hand! Goodnight, everybody!"],
-  lose: ["Time's up! The room wins tonight. Better luck next episode, {n}."],
+  lose: ["Time's up! The room wins tonight. Better luck next puzzle, {n}."],
   bank: ["{n} takes the money and walks. Sensible! Boring, but sensible."],
   fire: ["The crowd is ON FIRE! Don't you dare slow down now!"]
 };
@@ -442,10 +442,10 @@ function bankerCall() {
   S.offers++;
   var offer = bankerOffer(), p = pot(), left = S.sc.rounds.length - cleared();
   sfx.reveal("rare");
-  openModal("📞 The Banker is calling",
-    "<p>The pot stops draining while you decide. The Banker is offering you cash to walk out <i>right now</i>.</p>" +
-    "<div class=\"offer\"><span>Banker's offer</span><b>" + money(offer) + "</b></div>" +
-    "<p class=\"small\">Pot now " + money(p) + " · " + left + " round" + (left === 1 ? "" : "s") + " to go. Escape and you keep what is left of the pot, plus a medal and a crate. Take the offer and you get none of those. The pot keeps shrinking while you play.</p>",
+  openModal("📞 The Producer is calling",
+    "<p>The pot stops draining while you decide. The Producer is offering you cash to walk out <i>right now</i>.</p>" +
+    "<div class=\"offer\"><span>Cash-out offer</span><b>" + money(offer) + "</b></div>" +
+    "<p class=\"small\">Pot now " + money(p) + " · " + left + " round" + (left === 1 ? "" : "s") + " to go. Escape and you keep what is left of the pot, plus a medal and a case. Take the offer and you get none of those. The pot keeps shrinking while you play.</p>",
     [{ label: "Keep playing" }, { label: "Take " + money(offer), primary: true, fn: function () { S.banked = offer; endRun("bank"); } }],
     { pause: true });
 }
@@ -586,18 +586,18 @@ function settle(outcome) {
   var bolts = win ? Math.round(prize / 400 * f) + md.bolts : bank ? Math.round(prize / 600 * f) : 0;
   var fame = win ? Math.floor(prize / 600 * f) + md.fame : bank ? Math.floor(prize / 1200 * f) : 0;
   var crates = 0, lines = [], firstClear = win && ep.escapes === 0;
-  if (S.spotlight && win && !zero) { lines.push({ icon: DB.icon("spot"), text: "Spotlight episode: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
+  if (S.spotlight && win && !zero) { lines.push({ icon: DB.icon("spot"), text: "Today's puzzle: Bolts doubled", v: "×2" }); bolts *= 2; fame += 25; m.spotlightDone = DB.meta.today(); }
   if (win) {
     crates = zero ? 0 : 1; if (md.rank >= 3) crates++; if (md.rank >= 4) crates++; if (firstClear && !zero) crates++;
     ep.escapes++; m.stats.escapes++;
     if (prize > ep.best) ep.best = prize;
     var used = elapsed(); if (!ep.fastest || used < ep.fastest) ep.fastest = used;
     if (md.rank > DB.MEDALS[ep.medal].rank) ep.medal = medal;
-    if (DB.meta.goldenCount(sc.id) === sc.secrets.length && md.rank >= 3 && !ep.directors) { ep.directors = true; crates++; lines.push({ icon: "🎬", text: "Director's Cut: every Golden Bolt + Gold or better", v: "+1 crate" }); }
+    if (DB.meta.goldenCount(sc.id) === sc.secrets.length && md.rank >= 3 && !ep.directors) { ep.directors = true; crates++; lines.push({ icon: "🎬", text: "Director's Cut: every Golden Bolt + Gold or better", v: "+1 case" }); }
   } else if (bank) m.stats.banked++;
   if (S.contract.stake) {
-    if (win && md.rank >= 2) { bolts += S.contract.stake * 3; lines.push({ icon: "🎲", text: "Double or Nothing paid off", v: "+" + S.contract.stake * 3 }); }
-    else lines.push({ icon: "🎲", text: "Double or Nothing: stake lost", v: "−" + S.contract.stake });
+    if (win && md.rank >= 2) { bolts += S.contract.stake * 3; lines.push({ icon: "🎲", text: "Bonus Challenge paid off", v: "+" + S.contract.stake * 3 }); }
+    else lines.push({ icon: "🎲", text: "Bonus Challenge: entry lost", v: "−" + S.contract.stake });
   }
   var daily = null, tp = DB.puzzle.today();
   if (win && sc.id === tp.ep) { daily = DB.meta.recordPuzzle(tp.date, { prize: prize, medal: medal, used: elapsed(), ep: sc.id }); daily.number = tp.number; }
@@ -685,7 +685,7 @@ function wire() {
       { label: "Resume", primary: true },
       { label: muted ? "🔇 Sound: off" : "🔊 Sound: on", fn: function () { var m = DB.meta.get(); m.muted = !m.muted; DB.meta.commit(); if (!m.muted) { sfx.ensure(); sfx.click(); } toast(m.muted ? "🔇 Sound off" : "🔊 Sound on", ""); } },
       { label: "Rules", fn: function () { DB.ui.showRules(true); } },
-      { label: "Quit episode", fn: function () { quit(); } }], { pause: true });
+      { label: "Quit puzzle", fn: function () { quit(); } }], { pause: true });
   });
   $$(".nav button").forEach(function (b) { b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); sfx.click(); }); });
   document.addEventListener("keydown", function (e) {

@@ -69,7 +69,7 @@ function showLobby() {
   var m = DB.meta.get(), li = DB.meta.levelInfo(), d = DB.meta.dailyStatus(), spot = DB.meta.spotlightId();
   $("#phone").removeAttribute("data-lvl");
   var h = "<div class=\"page-in\">" +
-    "<div class=\"topbar\"><div class=\"hero\"><h1 class=\"logo\">DEADBOLT</h1><p>A new escape-room puzzle every day. Finish it before the pot melts.</p></div><span class=\"grow\"></span>" + boltsPill() + "</div>";
+    "<div class=\"topbar\"><div class=\"hero\"><h1 class=\"logo\">DEADBOLT</h1><p>A new escape-room puzzle every day. Finish it before the pot melts.</p><p class=\"fine\">Just a game: no real money, no prizes, nothing to buy.</p></div><span class=\"grow\"></span>" + boltsPill() + "</div>";
 
   /* profile + fame */
   h += "<div class=\"card profile\"><div class=\"row\"><div class=\"avatar\">" + esc((m.name || "C").charAt(0).toUpperCase()) + "</div>" +
@@ -86,7 +86,7 @@ function showLobby() {
   h += "<h3 style=\"margin:18px 2px 2px;font-weight:500\">Archive</h3><p class=\"empty\" style=\"margin:0 2px 10px\">Practice any earlier puzzle. Only today's puzzle counts for your daily streak.</p>";
   DB.scenes.filter(function (sc) { return sc.id !== tpEp; }).forEach(function (sc) {
     var ep = DB.meta.ep(sc.id), open = DB.meta.unlocked(sc), gn = DB.meta.goldenCount(sc.id), md = DB.MEDALS[ep.medal];
-    h += "<article class=\"lcard" + (open ? "" : " locked") + "\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span>" +
+    h += "<article class=\"lcard" + (open ? "" : " locked") + "\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">ROOM " + sc.num + "</span>" +
       (open ? "" : "<span class=\"lock\" aria-hidden=\"true\">🔒</span>") + "</div>" +
       "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
       "<p>" + esc(sc.blurb) + "</p>" +
@@ -94,13 +94,13 @@ function showLobby() {
       "<span>🔩 " + gn + "/" + sc.secrets.length + " Golden Bolts</span>" +
       (ep.escapes ? "<span>" + md.icon + " " + md.name + "</span><span>Best " + money(ep.best) + "</span>" : "") + "</div>" +
       (open ? "<button class=\"btn primary wide\" data-play=\"" + sc.id + "\">" + (ep.escapes ? "Play again" : ep.plays ? "Try again" : "Play") + "</button>"
-            : "<div class=\"lockmsg\">🔒 Escape episode " + (sc.num - 1) + " to unlock</div>") +
+            : "<div class=\"lockmsg\">🔒 Finish room " + (sc.num - 1) + " to unlock</div>") +
       "</div></article>";
   });
 
   /* actions */
   h += "<div class=\"actions\">" +
-    "<button class=\"act\" data-go=\"crates\"><span>📦</span><div>Prop crates<small>" + m.crates + " to open</small></div>" + (m.crates ? "<i class=\"dot\">" + m.crates + "</i>" : "") + "</button>" +
+    "<button class=\"act\" data-go=\"crates\"><span>📦</span><div>Prop cases<small>" + m.crates + " to open</small></div>" + (m.crates ? "<i class=\"dot\">" + m.crates + "</i>" : "") + "</button>" +
     "<button class=\"act\" data-go=\"collection\"><span>🏆</span><div>Collection<small>" + DB.meta.propCount() + "/" + DB.PROPS.length + " props</small></div></button>" +
     "<button class=\"act\" data-go=\"board\"><span>🌍</span><div>Leaderboards<small>Best escapes worldwide</small></div></button>" +
     "<button class=\"act\" data-go=\"account\"><span>" + cloudIcon() + "</span><div>Cloud save<small>" + cloudText() + "</small></div></button>" +
@@ -156,9 +156,9 @@ function claimDaily(save) {
   var body = "<p>Day " + (out.day + 1) + " of 7 · <b>" + out.streak + "-day streak</b></p>", ic = "🎁";
   if (out.reward.kind === "bolts") { ic = "🔩"; body += "<div class=\"loot\"><span>🔩</span><div><b>+" + out.reward.n + " Bolts</b></div></div>"; }
   else if (out.reward.kind === "booster") { var b = DB.BOOSTERS[out.id]; body += "<div class=\"loot\"><span>" + b.icon + "</span><div><b>" + b.name + "</b><br>" + b.desc + "</div></div>"; }
-  else if (out.crate) body += "<div class=\"loot\"><span>👑</span><div><b>Golden Crate opened!</b></div></div>" + crateResultHtml(out.crate);
-  else body += "<div class=\"loot\"><span>📦</span><div><b>A Prop Crate</b><br>Open it from the lobby.</div></div>";
-  if (out.streak % 7 !== 0) body += "<p class=\"small\">Tomorrow: " + esc(DB.DAILY[out.streak % 7].label) + ". Day 7 pays a Golden Crate, guaranteed Epic or better.</p>";
+  else if (out.crate) body += "<div class=\"loot\"><span>👑</span><div><b>Golden Case opened!</b></div></div>" + crateResultHtml(out.crate);
+  else body += "<div class=\"loot\"><span>📦</span><div><b>A Prop Case</b><br>Open it from the lobby.</div></div>";
+  if (out.streak % 7 !== 0) body += "<p class=\"small\">Tomorrow: " + esc(DB.DAILY[out.streak % 7].label) + ". Day 7 pays a Golden Case with a top-tier reward inside.</p>";
   uiModal("Green Room reward", body, [{ label: "Lovely", primary: true, fn: showLobby }]);
 }
 
@@ -172,7 +172,7 @@ function showContract(id) {
     var mult = deal.mult * (useTicket ? 1.5 : 1), slow = Math.min(0.5, deal.slow + extra);
     var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"cBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Choose your deal</h2>" + boltsPill() + "</div>" +
       /* one slim banner: picture, title, difficulty, and a single line of facts */
-      "<article class=\"lcard slim\"><div class=\"thumb short\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span>" +
+      "<article class=\"lcard slim\"><div class=\"thumb short\">" + thumbImg(sc) + "<span class=\"badge\">ROOM " + sc.num + "</span>" +
       (DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">" + DB.icon("spot") + " 2× BOLTS TODAY</span>" : "") +
       "<div class=\"tover\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div></div>" +
       "<div class=\"meta tight\"><span>💰 " + money(DB.POT_START) + "</span><span>🔑 " + sc.rounds.length + " rounds</span><span>⏳ Empties in " + fmt(Math.round(sc.drainSecs / (1 - slow))) + "</span>" +
@@ -194,10 +194,10 @@ function showContract(id) {
     $("#goBtn").addEventListener("click", function () {
       sfx.ensure();
       var d = DB.CONTRACTS.filter(function (c) { return c.id === chosen; })[0];
-      if (d.stake && m.bolts < d.stake) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); return; }
+      if (d.stake && m.bolts < d.stake) { uiModal("Not enough Bolts", "<p>You can’t cover that entry fee.</p>"); render(); return; }
       showBriefing(sc, Math.round(sc.drainSecs / (1 - Math.min(0.5, d.slow + extra))), d.mult * (useTicket ? 1.5 : 1), function () {
         m.seenHow = true; DB.meta.commit();
-        if (!DB.engine.start(sc.id, chosen, useTicket)) { uiModal("Not enough Bolts", "<p>You can’t cover that stake.</p>"); render(); }
+        if (!DB.engine.start(sc.id, chosen, useTicket)) { uiModal("Not enough Bolts", "<p>You can’t cover that entry fee.</p>"); render(); }
       });
     });
   }
@@ -208,7 +208,7 @@ var cineTimer = 0;
 function showBriefing(sc, drainSecs, mult, begin) {
   var c = $("#cine"), box = $("#cineText"), all = false;
   clearTimeout(cineTimer); box.innerHTML = "";
-  var lines = sc.briefing || ["EPISODE " + sc.num, sc.title, sc.intro];
+  var lines = sc.briefing || ["ROOM " + sc.num, sc.title, sc.intro];
   var els = lines.map(function (t, i) {
     var d = document.createElement("div"); d.className = i === 0 ? "ck" : i === 1 ? "ct" : "cl"; d.textContent = t; box.appendChild(d); return d;
   });
@@ -251,22 +251,22 @@ function crateResultHtml(res) {
     var p = DB.PROPS.filter(function (x) { return x.id === res.id; })[0]; ico = p.icon; name = p.name;
     sub = res.dup ? "Duplicate! Converted to " + res.converted + " Bolts." : "NEW PROP · from " + p.from + ". Collection: " + DB.meta.propCount() + "/" + DB.PROPS.length + (DB.meta.propSlow() ? " (pot drains " + Math.round(DB.meta.propSlow() * 100) + "% slower)" : "") + ".";
   }
-  return "<div class=\"reveal rc-" + res.rarity + "\"><div class=\"ico\">" + ico + "</div><div class=\"rar\">" + RARITY_NAME[res.rarity] + (res.pity ? " · pity bonus" : "") + "</div><h3>" + esc(name) + "</h3><p>" + esc(sub) + "</p></div>";
+  return "<div class=\"reveal rc-" + res.rarity + "\"><div class=\"ico\">" + ico + "</div><div class=\"rar\">" + RARITY_NAME[res.rarity] + (res.pity ? " · bonus reward" : "") + "</div><h3>" + esc(name) + "</h3><p>" + esc(sub) + "</p></div>";
 }
 function showCrates(back) {
   back = back || showLobby;
   var m = DB.meta.get(), el = $("#crateScreen"), result = "", busy = false;
   function render() {
     var left = DB.meta.pityLeft();
-    var h = "<div class=\"page-in\"><div class=\"topbar\"><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Prop crates</h2>" + boltsPill() + "<button class=\"back\" id=\"crClose\" aria-label=\"Close\" title=\"Close\">✕</button></div>" +
+    var h = "<div class=\"page-in\"><div class=\"topbar\"><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Prop cases</h2>" + boltsPill() + "<button class=\"back\" id=\"crClose\" aria-label=\"Close\" title=\"Close\">✕</button></div>" +
       "<div class=\"crate-stage\" id=\"stage\">" + (result || "<div class=\"crate\" id=\"crateIc\">📦</div>") + "</div>" +
-      "<p class=\"empty\" style=\"text-align:center;margin:0 0 10px\"><b>" + m.crates + "</b> crate" + (m.crates === 1 ? "" : "s") + " ready</p>" +
-      "<button class=\"btn primary wide\" id=\"openBtn\"" + (m.crates < 1 ? " disabled" : "") + ">" + (result ? "Open another" : "Open a crate") + "</button>" +
-      "<button class=\"btn ghost wide\" id=\"buyBtn\" style=\"margin-top:8px\"" + (m.bolts < DB.COSTS.crate ? " disabled" : "") + ">Buy a crate · " + DB.COSTS.crate + " 🔩</button>" +
-      "<div class=\"card\" style=\"margin-top:14px\"><h3>Pity timer</h3><div class=\"pity\"><i style=\"width:" + Math.round((6 - left) / 6 * 100) + "%\"></i></div>" +
-      "<p class=\"empty\" style=\"margin:0\">" + (left <= 1 ? "<b>Your next crate is guaranteed Epic or better.</b>" : "An Epic or better is guaranteed within <b>" + left + "</b> crates.") + "</p></div>" +
-      "<div class=\"card\"><h3>What can drop</h3><div class=\"odds\"><span>Common<br><b>60%</b></span><span>Uncommon<br><b>24%</b></span><span>Rare<br><b>11%</b></span><span>Epic<br><b>4%</b></span><span>Legend<br><b>1%</b></span></div>" +
-      "<p class=\"empty\" style=\"margin:8px 0 0\">Common: Bolts. Uncommon: Eagle Eye or Safety Net. Rare: Time Freeze, Host's Whisper or a Rare prop. Epic: an Epic prop or a Golden Ticket. Legendary: a Legendary prop. New props are always picked before duplicates. Crates are never sold for real money.</p></div>" +
+      "<p class=\"empty\" style=\"text-align:center;margin:0 0 10px\"><b>" + m.crates + "</b> case" + (m.crates === 1 ? "" : "s") + " ready</p>" +
+      "<button class=\"btn primary wide\" id=\"openBtn\"" + (m.crates < 1 ? " disabled" : "") + ">" + (result ? "Open another" : "Open a case") + "</button>" +
+      "<button class=\"btn ghost wide\" id=\"buyBtn\" style=\"margin-top:8px\"" + (m.bolts < DB.COSTS.crate ? " disabled" : "") + ">Buy a case · " + DB.COSTS.crate + " 🔩</button>" +
+      "<div class=\"card\" style=\"margin-top:14px\"><h3>Reward meter</h3><div class=\"pity\"><i style=\"width:" + Math.round((6 - left) / 6 * 100) + "%\"></i></div>" +
+      "<p class=\"empty\" style=\"margin:0\">" + (left <= 1 ? "<b>Your next case holds a top-tier reward.</b>" : "A top-tier reward is guaranteed within <b>" + left + "</b> cases.") + "</p></div>" +
+      "<div class=\"card\"><h3>What's inside</h3><p class=\"empty\" style=\"margin:0\">Bolts, boosters and collectible props. New props are always picked before duplicates.</p>" +
+      "<p class=\"empty\" style=\"margin:8px 0 0\"><b>Just a game:</b> cases are never sold for real money, and nothing in Deadbolt has real-world value.</p></div>" +
       "<button class=\"btn wide\" id=\"crClose2\" style=\"margin-top:4px\">Close</button></div>";
     el.innerHTML = h;
     $("#crClose").addEventListener("click", back); $("#crClose2").addEventListener("click", back);
@@ -299,13 +299,13 @@ function showCollection() {
   h += "<div class=\"card\"><h3>Boosters</h3><div class=\"rowlist\">";
   Object.keys(DB.BOOSTERS).forEach(function (k) { var b = DB.BOOSTERS[k]; h += "<div class=\"r\"><span style=\"font-size:22px\">" + b.icon + "</span><b>" + b.name + "</b><span>×" + (m.boosters[k] || 0) + "</span></div>"; });
   h += "</div><p class=\"empty\" style=\"margin:8px 0 0\">You can hold up to " + DB.BOOSTER_CAP + " of each. Any booster used marks a run Assisted: Silver at best.</p></div>";
-  h += "<div class=\"card\"><h3>Episodes</h3><div class=\"rowlist\">";
+  h += "<div class=\"card\"><h3>Rooms</h3><div class=\"rowlist\">";
   DB.scenes.forEach(function (sc) {
     var ep = DB.meta.ep(sc.id);
     h += "<div class=\"r\"><span style=\"font-size:22px\">" + sc.emoji + "</span><b>" + esc(sc.title) + "</b><span>" + DB.MEDALS[ep.medal].icon + " · 🔩 " + DB.meta.goldenCount(sc.id) + "/" + sc.secrets.length + "</span></div>";
   });
   h += "</div></div>";
-  h += "<div class=\"card\"><h3>Career</h3><div class=\"rowlist\"><div class=\"r\"><b>Episodes played</b><span>" + m.stats.runs + "</span></div><div class=\"r\"><b>Escapes</b><span>" + m.stats.escapes + "</span></div><div class=\"r\"><b>Banker deals taken</b><span>" + m.stats.banked + "</span></div><div class=\"r\"><b>Crates opened</b><span>" + m.opened + "</span></div></div></div></div>";
+  h += "<div class=\"card\"><h3>Career</h3><div class=\"rowlist\"><div class=\"r\"><b>Puzzles played</b><span>" + m.stats.runs + "</span></div><div class=\"r\"><b>Escapes</b><span>" + m.stats.escapes + "</span></div><div class=\"r\"><b>Cash-out offers taken</b><span>" + m.stats.banked + "</span></div><div class=\"r\"><b>Cases opened</b><span>" + m.opened + "</span></div></div></div></div>";
   el.innerHTML = h; show("#collection");
   $("#coBack").addEventListener("click", showLobby);
 }
@@ -315,17 +315,17 @@ function showRules(fromGame) {
   var el = $("#rules"), S = DB.engine.state();
   if (fromGame && S) { S.pause++; }
   var h = "<div class=\"page-in rulesec\"><div class=\"topbar\"><button class=\"back\" id=\"ruBack\" aria-label=\"Back\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Show rules</h2></div>" +
-    "<p style=\"font-size:15px;color:var(--ink)\">Deadbolt is a game show. You are the contestant, the room is locked, and the prize pot is melting. Escape with as much of it as you can.</p>" +
-    "<h3>⏱ The timer and the pot</h3><ul><li>The timer counts <b>up</b> from 0:00. There is <b>no time limit</b>.</li><li>Every episode starts with a <b>$50,000 prize pot</b> that drains the longer you take.</li><li>A <b>hint</b> and a <b>wrong guess</b> each take money off the pot too.</li><li>If the pot hits <b>$0</b> you can still finish the puzzle, but you finish with <b>0 points</b>: no prize, no medal, no Bolts. It still counts as a clear, so the next episode unlocks.</li><li>Three wrong guesses in a row on the same lock <b>jam it for 10 seconds</b>. No brute-forcing.</li></ul>" +
+    "<div class=\"notice\">ℹ️ <b>Just a game.</b> Everything in Deadbolt is pretend: no real money, no real prizes, nothing to buy.</div><p style=\"font-size:15px;color:var(--ink)\">Deadbolt is a game show. You are the contestant, the room is locked, and the prize pot is melting. Escape with as much of it as you can.</p>" +
+    "<h3>⏱ The timer and the pot</h3><ul><li>The timer counts <b>up</b> from 0:00. There is <b>no time limit</b>.</li><li>Every puzzle starts with a <b>$50,000 pretend prize pot</b> that drains the longer you take.</li><li>A <b>hint</b> and a <b>wrong guess</b> each take money off the pot too.</li><li>If the pot hits <b>$0</b> you can still finish the puzzle, but you finish with <b>0 points</b>: no prize, no medal, no Bolts. It still counts as a clear, so the next room unlocks.</li><li>Three wrong guesses in a row on the same lock <b>jam it for 10 seconds</b>. No brute-forcing.</li></ul>" +
     "<h3>🔥 Crowd Heat</h3><ul><li>Clear a round faster than its par time and the crowd heats up. The hotter the crowd, the <b>slower the pot drains</b>: 15% slower, 30% slower, then <b>ON FIRE: half speed</b>.</li><li>A wrong guess cools the crowd by one level. A hint cools it by two. A very slow round cools it too.</li></ul>" +
-    "<h3>📞 The Banker</h3><ul><li>From the halfway point, the Banker calls after each round with an offer to <b>cash out right now</b>. The pot stops draining while you decide.</li><li>The offer rises as you clear rounds, but it is always less than you could win. Accept and you leave with the cash, but get <b>no medal, no crate and no unlock</b>.</li><li>Decline and keep going, but the pot keeps shrinking.</li></ul>" +
+    "<h3>📞 The Producer</h3><ul><li>From the halfway point, the Producer calls after each round with an offer to <b>cash out right now</b>. The pot stops draining while you decide.</li><li>The offer rises as you clear rounds, but it is always less than you could win. Accept and you leave with the cash, but get <b>no medal, no case and no unlock</b>.</li><li>Decline and keep going, but the pot keeps shrinking.</li></ul>" +
     "<h3>🥇 Medals</h3><ul><li>Escape to earn a medal from how much of the pot is left: <b>Bronze</b>, <b>Silver</b> (over 25% left), <b>Gold</b> (over 50% left).</li><li><b>Platinum</b> is Gold with <b>no hints, no wrong guesses and no boosters</b>.</li><li><b>Assisted</b> runs (boosters) cap at Silver. An empty pot earns no medal.</li></ul>" +
-    "<h3>🔩 Bolts, Fame and crates</h3><ul><li><b>Bolts</b> are the currency: earned from every episode, spent on crates and streak saves. They are earned in play and never bought.</li><li><b>Fame</b> raises your title. Every level-up pays 100 Bolts and a crate.</li><li>Escapes earn <b>Prop Crates</b>: one for escaping, plus more for Gold, Platinum and your first clear of an episode.</li><li>Crates hold Bolts, boosters and collectible <b>props</b>. A pity timer guarantees an Epic or better every six crates. The odds are printed on the crate screen.</li><li>Props are souvenirs with a perk: every 4 slow the pot's drain by 3%.</li></ul>" +
+    "<h3>🔩 Bolts, Fame and cases</h3><ul><li><b>Bolts</b> are the currency: earned from every puzzle, spent on cases and streak saves. They are earned in play and never bought.</li><li><b>Fame</b> raises your title. Every level-up pays 100 Bolts and a case.</li><li>Finishing earns <b>Prop Cases</b>: one for finishing, plus more for Gold, Platinum and your first clear of a puzzle.</li><li>Cases hold Bolts, boosters and collectible <b>props</b>. A reward meter makes sure a top-tier reward turns up regularly.</li><li>Props are souvenirs with a perk: every 4 slow the pot's drain by 3%.</li></ul>" +
     "<h3>🎒 Boosters</h3><ul><li><b>Eagle Eye</b>: tappable things glow for 8s. <b>Safety Net</b>: your next miss is free. <b>Time Freeze</b>: the pot stops draining for 60s. <b>Host's Whisper</b>: a free hint.</li><li>Hold up to 3 of each. Using one marks the run Assisted.</li></ul>" +
-    "<h3>🤝 Sponsor deals</h3><ul><li>Before each episode you can take a deal. <b>Every deal has a catch</b>: Chronos Watches drains the pot 25% slower but pays ×0.8. Gilt &amp; Co. pays ×1.5 but gags the host (no hints). <b>Double or Nothing</b> stakes 300 Bolts: escape with Silver or better to win 900.</li><li>A <b>Golden Ticket</b> adds ×1.5 on top.</li></ul>" +
-    "<h3>✨ Golden Bolts</h3><ul><li>Each set hides 3 glinting <b>Golden Bolts</b>. Find them for Bolts. Find all 3 and escape with Gold or better for a <b>Director's Cut</b> crate.</li></ul>" +
-    "<h3>📅 Daily Green Room</h3><ul><li>Claim a reward every day. A 7-day streak ends with a <b>Golden Crate</b> (Epic or better, guaranteed).</li><li>Miss a day and the streak ends, unless you pay " + DB.COSTS.streakSave + " Bolts to save it the day after.</li><li>Each day one unlocked episode is the <b>Spotlight</b>: double Bolts the first time you escape it.</li></ul>" +
-    "<h3>🔓 The season</h3><ul><li>" + (DB.UNLOCK_ALL ? "In this demo every episode is open, so you can try them in any order." : "Escape an episode to unlock the next.") + " Each set is longer, with more rounds, more red herrings and costlier mistakes.</li></ul>" +
+    "<h3>🤝 Sponsor deals</h3><ul><li>Before each puzzle you can take a deal. <b>Every deal has a catch</b>: Chronos Watches drains the pot 25% slower but pays ×0.8. Gilt &amp; Co. pays ×1.5 but gags the host (no hints). <b>Bonus Challenge</b> costs a 300 Bolt entry: finish with Silver or better to earn 900.</li><li>A <b>Golden Ticket</b> adds ×1.5 on top.</li></ul>" +
+    "<h3>✨ Golden Bolts</h3><ul><li>Each set hides 3 glinting <b>Golden Bolts</b>. Find them for Bolts. Find all 3 and escape with Gold or better for a <b>Director's Cut</b> case.</li></ul>" +
+    "<h3>📅 Daily Green Room</h3><ul><li>Claim a reward every day. A 7-day streak ends with a <b>Golden Case</b> (a top-tier reward inside).</li><li>Miss a day and the streak ends, unless you pay " + DB.COSTS.streakSave + " Bolts to save it the day after.</li><li>Each day's puzzle is the <b>Spotlight</b>: double Bolts the first time you finish it.</li></ul>" +
+    "<h3>🔓 Difficulty</h3><ul><li>" + (DB.UNLOCK_ALL ? "In this demo every room is open, so you can try them in any order." : "Finish a room to unlock the next.") + " Each room is longer, with more rounds, more red herrings and costlier mistakes.</li></ul>" +
     "<button class=\"btn primary wide\" id=\"ruBack2\" style=\"margin-top:18px\">Got it</button></div>";
   el.innerHTML = h;
   show("#rules", !!fromGame);
@@ -339,11 +339,11 @@ function showRules(fromGame) {
 /* ============================ END SCREEN ============================ */
 function showEnd(res) {
   var m = DB.meta.get(), el = $("#end"), win = res.outcome === "win", bank = res.outcome === "bank", sc = res.sc;
-  var title = win ? "You escaped!" : bank ? "You banked it." : "The room wins.";
+  var title = win ? "You escaped!" : bank ? "You cashed out." : "The room wins.";
   var next = DB.scenes.filter(function (s) { return s.num === sc.num + 1; })[0];
   var h = "<div class=\"page-in\" style=\"text-align:center\"><h2 class=\"big-h\" style=\"font-size:34px;margin:6px 0\">" + title + "</h2>";
   if (win) h += "<div class=\"medal\">" + DB.MEDALS[res.medal].icon + "</div><div class=\"rar\" style=\"font-family:Bungee,sans-serif;font-size:14px\">" + DB.MEDALS[res.medal].name + (res.assisted ? " · assisted" : "") + "</div>";
-  h += "<div class=\"big\">" + money(res.prize) + "</div><p class=\"empty\" style=\"margin:0 0 6px\">" + (win ? "Prize money" : bank ? "Banker's cash" : "Consolation prize") + "</p>" +
+  h += "<div class=\"big\">" + money(res.prize) + "</div><p class=\"empty\" style=\"margin:0 0 6px\">" + (win ? "Pot kept" : bank ? "Cash-out" : "Consolation prize") + "</p>" +
     "<p style=\"font-style:italic;font-size:14px\">" + esc(res.host) + "</p>";
   h += "<div class=\"stats\" style=\"text-align:left\">" +
     "<div><b>" + fmt(res.used) + "</b><span>Time used</span></div>" +
@@ -357,25 +357,25 @@ function showEnd(res) {
   function rw(i, t, v) { h += "<div class=\"rw\" style=\"animation-delay:" + (d++ * 0.12) + "s\"><span class=\"i\">" + i + "</span>" + t + "<b>" + v + "</b></div>"; }
   rw("🔩", "Bolts earned", "+" + res.bolts);
   rw("⭐", "Fame", "+" + res.fame);
-  res.ups.forEach(function (t) { rw("🎉", "Level up: " + esc(t) + " (+100 Bolts, +1 crate)", "NEW"); });
-  if (res.crates) rw("📦", "Prop crate" + (res.crates > 1 ? "s" : ""), "+" + res.crates);
+  res.ups.forEach(function (t) { rw("🎉", "Level up: " + esc(t) + " (+100 Bolts, +1 case)", "NEW"); });
+  if (res.crates) rw("📦", "Prop case" + (res.crates > 1 ? "s" : ""), "+" + res.crates);
   res.lines.forEach(function (l) { rw(l.icon, esc(l.text), l.v); });
   h += "</div>";
 
   /* the hooks that bring people back */
   var hook = "";
-  if (win && res.firstClear && next && !DB.UNLOCK_ALL) hook = "🔓 <b>Episode " + next.num + " unlocked:</b> " + esc(next.title) + ". " + esc(next.tagline) + ".";
+  if (win && res.firstClear && next && !DB.UNLOCK_ALL) hook = "🔓 <b>Room " + next.num + " unlocked:</b> " + esc(next.title) + ". " + esc(next.tagline) + ".";
   else if (win && res.medal !== "platinum") hook = "💎 <b>Platinum Bolt</b> needs a clean escape: no hints, no misses, no boosters, with over half the pot left. How close were you?";
   else if (win) hook = "💎 <b>Platinum!</b> A perfect run. The next set is waiting.";
-  else if (bank) hook = "📞 The Banker thanks you. Banked runs earn no crates and unlock nothing. Escaping would have paid more. Go finish the job.";
+  else if (bank) hook = "📞 The Producer thanks you. Cash-out runs earn no cases and unlock nothing. Escaping would have paid more. Go finish the job.";
   else hook = "😬 " + (res.left <= 2 ? "So close! Only <b>" + res.left + " round" + (res.left === 1 ? "" : "s") + "</b> stood between you and the prize." : "You cleared " + res.cleared + " of " + res.total + " rounds.") + " Your Golden Bolts and props are still yours. Rematch?";
   if (win && res.daily) h += "<div class=\"dailybox\">📅 <b>Daily puzzle #" + res.daily.number + "</b> · 🔥 " + res.daily.streak + "-day streak" + (res.daily.first ? "" : " <small>(already counted today)</small>") + "</div>";
   h += "<div class=\"hookbox\" style=\"text-align:left\">" + hook + "</div>";
   if (win) h += "<button class=\"btn wide\" id=\"enShare\" style=\"margin-bottom:8px\">📤 Share result</button>";
   if (win && !res.zero && DB.online && DB.online.enabled) h += "<p class=\"rankline\" id=\"rankLine\">" + (res.rank ? "🌍 Global rank <b>#" + res.rank + "</b> on " + esc(sc.title) : "🌍 Sending your time to the leaderboard…") + "</p>";
-  if (m.crates > 0) h += "<button class=\"btn primary wide pulse\" id=\"enCrate\">📦 Open crate" + (m.crates > 1 ? "s (" + m.crates + ")" : "") + "</button>";
+  if (m.crates > 0) h += "<button class=\"btn primary wide pulse\" id=\"enCrate\">📦 Open case" + (m.crates > 1 ? "s (" + m.crates + ")" : "") + "</button>";
   h += "<div class=\"mbtns\" style=\"justify-content:center\">" +
-    (win && next ? "<button class=\"btn " + (m.crates > 0 ? "" : "primary") + "\" id=\"enNext\">Next episode</button>" : "") +
+    (win && next ? "<button class=\"btn " + (m.crates > 0 ? "" : "primary") + "\" id=\"enNext\">Next puzzle</button>" : "") +
     "<button class=\"btn\" id=\"enAgain\">" + (win ? "Replay" : "Rematch") + "</button><button class=\"btn\" id=\"enLobby\">Lobby</button></div></div>";
   el.innerHTML = h; $("#game").hidden = true; show("#end");
   if (win && !res.zero && DB.online && DB.online.enabled && !res.sent) {
