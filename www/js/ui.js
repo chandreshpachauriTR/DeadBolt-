@@ -43,7 +43,7 @@ function todayCard() {
   var tp = DB.puzzle.today(), sc = DB.sceneById(tp.ep), solved = DB.meta.puzzleSolved(tp.date), st = DB.meta.puzzleStreak(), best = DB.meta.get().puzzle.best;
   lobbyDate = tp.date;
   return "<article class=\"lcard today\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">PUZZLE #" + tp.number + "</span><span class=\"tbadge\">TODAY</span>" +
-    (DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">🔦 2× BOLTS ON YOUR FIRST CLEAR</span>" : "") + "</div>" +
+    (DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">" + DB.icon("spot") + " 2× BOLTS ON YOUR FIRST CLEAR</span>" : "") + "</div>" +
     "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><div class=\"tag\">" + esc(sc.tagline) + "</div>" +
     "<div class=\"streakrow\"><span class=\"flame" + (st ? " on" : "") + "\">🔥 " + st + "-day streak</span><span>Best " + best + "</span><span id=\"nextIn\">" + nextInText() + "</span></div>" +
     (solved ? "<p class=\"solved\">" + resultLine(solved) + "</p>" : "<p>" + esc(sc.blurb) + "</p>") +
@@ -170,21 +170,23 @@ function showContract(id) {
   function render() {
     var deal = DB.CONTRACTS.filter(function (c) { return c.id === chosen; })[0];
     var mult = deal.mult * (useTicket ? 1.5 : 1), slow = Math.min(0.5, deal.slow + extra);
-    var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"cBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Tonight’s set</h2>" + boltsPill() + "</div>" +
-      "<article class=\"lcard\"><div class=\"thumb\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span></div>" +
-      "<div class=\"lbody\"><div class=\"lhead\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div><p>" + esc(sc.intro) + "</p>" +
-      "<div class=\"meta\"><span>💰 " + money(DB.POT_START) + " pot</span><span>🔑 " + sc.rounds.length + " rounds</span><span>⏱ Empties in " + fmt(Math.round(sc.drainSecs / (1 - slow))) + "</span>" + (mult !== 1 ? "<span>payout ×" + mult + "</span>" : "") + "</div>" +
-      (extra ? "<p class=\"small\" style=\"margin:0\">🏆 Prop collection bonus: the pot drains " + Math.round(extra * 100) + "% slower.</p>" : "") +
-      (DB.meta.spotlightAvailable(sc.id) ? "<p style=\"margin:6px 0 0\"><span class=\"spot\">🔦 SPOTLIGHT TONIGHT</span> <span class=\"small\">Escape for double Bolts and +25 Fame.</span></p>" : "") + "</div></article>";
-    if (!m.seenHow) h += "<div class=\"card how\"><h3>How to play</h3><ol class=\"rules-list\" style=\"margin:0\"><li>Tap anything in the room to examine it. Swipe sideways, or tap the arrows, to look around.</li><li>Tap an item in your inventory to hold it, then tap where to use it. Hold one item and tap another to combine them.</li><li>The pot shrinks every second. Hints and wrong guesses cost extra. The full rules are in the lobby.</li></ol></div>";
-    h += "<h3 style=\"margin:14px 2px 8px;font-weight:500\">Pick a sponsor deal</h3>";
+    var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"cBack\" aria-label=\"Back to the lobby\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Choose your deal</h2>" + boltsPill() + "</div>" +
+      /* one slim banner: picture, title, difficulty, and a single line of facts */
+      "<article class=\"lcard slim\"><div class=\"thumb short\">" + thumbImg(sc) + "<span class=\"badge\">EPISODE " + sc.num + "</span>" +
+      (DB.meta.spotlightAvailable(sc.id) ? "<span class=\"spot\">" + DB.icon("spot") + " 2× BOLTS TODAY</span>" : "") +
+      "<div class=\"tover\"><h3>" + esc(sc.title) + "</h3>" + diffChip(sc) + "</div></div>" +
+      "<div class=\"meta tight\"><span>💰 " + money(DB.POT_START) + "</span><span>🔑 " + sc.rounds.length + " rounds</span><span>⏳ Empties in " + fmt(Math.round(sc.drainSecs / (1 - slow))) + "</span>" +
+      (mult !== 1 ? "<span>payout ×" + mult + "</span>" : "") + (extra ? "<span>🏆 −" + Math.round(extra * 100) + "% drain</span>" : "") + "</div></article>" +
+      "<h3 class=\"sec\">Sponsor deal</h3><div class=\"deals\" role=\"radiogroup\" aria-label=\"Sponsor deal\">";
     DB.CONTRACTS.forEach(function (c) {
       var dis = c.stake && m.bolts < c.stake;
-      h += "<button class=\"deal\" role=\"radio\" data-deal=\"" + c.id + "\" aria-checked=\"" + (c.id === chosen) + "\"" + (dis ? " disabled" : "") + "><span class=\"ic\">" + c.icon + "</span><span><b>" + esc(c.name) + "</b><span class=\"pro\">＋ " + esc(c.pro) + "</span><span class=\"con\">－ " + esc(c.con) + (dis ? " (You need " + c.stake + " Bolts.)" : "") + "</span></span></button>";
+      h += "<button class=\"deal\" role=\"radio\" data-deal=\"" + c.id + "\" aria-checked=\"" + (c.id === chosen) + "\"" + (dis ? " disabled" : "") + "><span class=\"ic\">" + c.icon + "</span>" +
+        "<span class=\"dn\"><b>" + esc(c.name) + "</b><small>" + esc(c.short) + (dis ? " · you need " + c.stake + " Bolts" : "") + "</small></span><span class=\"rd\" aria-hidden=\"true\"></span></button>";
     });
-    if (tickets) h += "<button class=\"ticket\" id=\"tix\" aria-pressed=\"" + useTicket + "\"><span style=\"font-size:28px\">🎟️</span><span style=\"text-align:left\"><b>Golden Ticket</b> ×" + tickets + "<br><small style=\"color:var(--muted)\">Spend one: every payout tonight is ×1.5. Stacks with a sponsor.</small></span></button>";
-    h += "<button class=\"btn primary wide\" id=\"goBtn\" style=\"margin-top:10px\">Start the run</button>" +
-      "<p class=\"empty\" style=\"text-align:center;margin-top:10px\">Playing as " + esc(m.name) + ". Boosters in your bag: " + boosterSummary(m) + ".</p></div>";
+    h += "</div><div class=\"dealdetail\"><p class=\"pro\">＋ " + esc(deal.pro) + "</p><p class=\"con\">－ " + esc(deal.con) + "</p></div>";
+    if (tickets) h += "<button class=\"ticket\" id=\"tix\" role=\"switch\" aria-checked=\"" + useTicket + "\"><span class=\"ic\">🎟️</span><span class=\"dn\"><b>Golden Ticket</b> ×" + tickets + "<small>Payout ×1.5 tonight. Stacks with a deal.</small></span><span class=\"sw\" aria-hidden=\"true\"></span></button>";
+    if (!m.seenHow) h += "<details class=\"how\"><summary>How to play</summary><ol class=\"rules-list\"><li>Tap anything in the room to examine it. Swipe sideways, or tap the arrows, to look around.</li><li>Tap an item in your inventory to hold it, then tap where to use it. Hold one item and tap another to combine them.</li><li>Your notebook keeps every clue. Stuck? The bulb in the top bar gives a hint, for a price.</li></ol></details>";
+    h += "<div class=\"startbar\"><button class=\"btn primary wide\" id=\"goBtn\">Start the run</button></div></div>";
     el.innerHTML = h;
     $("#cBack").addEventListener("click", showLobby);
     $$("[data-deal]", el).forEach(function (b) { b.addEventListener("click", function () { chosen = b.getAttribute("data-deal"); sfx.click(); render(); }); });
@@ -256,7 +258,7 @@ function showCrates(back) {
   var m = DB.meta.get(), el = $("#crateScreen"), result = "", busy = false;
   function render() {
     var left = DB.meta.pityLeft();
-    var h = "<div class=\"page-in\"><div class=\"topbar\"><button class=\"back\" id=\"crBack\" aria-label=\"Back\">←</button><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Prop crates</h2>" + boltsPill() + "</div>" +
+    var h = "<div class=\"page-in\"><div class=\"topbar\"><h2 class=\"grow\" style=\"margin:0;font-size:20px\">Prop crates</h2>" + boltsPill() + "<button class=\"back\" id=\"crClose\" aria-label=\"Close\" title=\"Close\">✕</button></div>" +
       "<div class=\"crate-stage\" id=\"stage\">" + (result || "<div class=\"crate\" id=\"crateIc\">📦</div>") + "</div>" +
       "<p class=\"empty\" style=\"text-align:center;margin:0 0 10px\"><b>" + m.crates + "</b> crate" + (m.crates === 1 ? "" : "s") + " ready</p>" +
       "<button class=\"btn primary wide\" id=\"openBtn\"" + (m.crates < 1 ? " disabled" : "") + ">" + (result ? "Open another" : "Open a crate") + "</button>" +
@@ -264,9 +266,10 @@ function showCrates(back) {
       "<div class=\"card\" style=\"margin-top:14px\"><h3>Pity timer</h3><div class=\"pity\"><i style=\"width:" + Math.round((6 - left) / 6 * 100) + "%\"></i></div>" +
       "<p class=\"empty\" style=\"margin:0\">" + (left <= 1 ? "<b>Your next crate is guaranteed Epic or better.</b>" : "An Epic or better is guaranteed within <b>" + left + "</b> crates.") + "</p></div>" +
       "<div class=\"card\"><h3>What can drop</h3><div class=\"odds\"><span>Common<br><b>60%</b></span><span>Uncommon<br><b>24%</b></span><span>Rare<br><b>11%</b></span><span>Epic<br><b>4%</b></span><span>Legend<br><b>1%</b></span></div>" +
-      "<p class=\"empty\" style=\"margin:8px 0 0\">Common: Bolts. Uncommon: Eagle Eye or Safety Net. Rare: Time Freeze, Host's Whisper or a Rare prop. Epic: an Epic prop or a Golden Ticket. Legendary: a Legendary prop. New props are always picked before duplicates. Crates are never sold for real money.</p></div></div>";
+      "<p class=\"empty\" style=\"margin:8px 0 0\">Common: Bolts. Uncommon: Eagle Eye or Safety Net. Rare: Time Freeze, Host's Whisper or a Rare prop. Epic: an Epic prop or a Golden Ticket. Legendary: a Legendary prop. New props are always picked before duplicates. Crates are never sold for real money.</p></div>" +
+      "<button class=\"btn wide\" id=\"crClose2\" style=\"margin-top:4px\">Close</button></div>";
     el.innerHTML = h;
-    $("#crBack").addEventListener("click", back);
+    $("#crClose").addEventListener("click", back); $("#crClose2").addEventListener("click", back);
     $("#openBtn").addEventListener("click", open);
     $("#buyBtn").addEventListener("click", function () { if (DB.meta.buyCrate()) { sfx.click(); render(); } });
   }

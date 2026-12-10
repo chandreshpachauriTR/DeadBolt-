@@ -1,6 +1,6 @@
 # Deadbolt
 
-An escape-room game show for mobile. Host Dex Marlowe locks you in; the clock runs and the prize pot drains. Four episodes of rising difficulty:
+An escape-room game show for mobile. Host Milo Vance locks you in; the clock runs and the prize pot drains. Four episodes of rising difficulty:
 
 | Ep | Set | Rounds | Clock | Pot rate |
 |----|-----|--------|-------|----------|

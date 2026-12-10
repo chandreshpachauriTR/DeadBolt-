@@ -1,7 +1,7 @@
 /* Offline cache: the whole game is static files, so cache them all on install. */
-var CACHE = "deadbolt-v4";
+var CACHE = "deadbolt-v5";
 var FILES = ["./", "index.html", "manifest.webmanifest", "schedule.json", "css/app.css", "fonts/bungee.woff2", "fonts/roboto.woff2",
-  "config.js", "js/online.js", "js/core.js", "js/engine.js", "js/ui.js", "js/main.js", "js/scenes/study.js", "js/scenes/cafe.js", "js/scenes/garden.js", "js/scenes/library.js",
+  "config.js", "js/online.js", "js/core.js", "js/icons.js", "js/engine.js", "js/ui.js", "js/main.js", "js/scenes/study.js", "js/scenes/cafe.js", "js/scenes/garden.js", "js/scenes/library.js",
   "img/thumb-study.jpg", "img/thumb-cafe.jpg", "img/thumb-garden.jpg", "img/thumb-library.jpg", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) {

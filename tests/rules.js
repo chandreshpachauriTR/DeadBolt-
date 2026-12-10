@@ -225,7 +225,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await clickModal("No, keep going"); await sleep(100);
   ok((await S(() => DBG.engine.state().hints)) === 0 && (await potOf()) >= pot0 - 20, "No costs nothing");
   await hintBtn(); await sleep(100); await clickModal("Yes, use a hint"); await sleep(150);
-  ok(/Dex's hint/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "Yes spends the hint and opens the hint dialog");
+  ok(/Milo's hint/.test(await modalTitle()) && (await S(() => DBG.engine.state().hints)) === 1, "Yes spends the hint and opens the hint dialog");
   ok(await ev(() => /Desk drawer|Stopped Clock|stuck|stopped/i.test(document.querySelector("#mb").textContent)), "the dialog shows the hint text for the current puzzle");
   ok((await potOf()) <= pot0 - 750, "the hint cost comes off the pot");
   await clickModal("Got it"); await sleep(100);
@@ -243,7 +243,7 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   console.log("layout: bag + host");
   ok(await ev(() => { const bar = document.querySelector(".appbar"); return bar.contains(document.querySelector("#bagBtn")) && bar.contains(document.querySelector("#hintBtn")); }), "bag and hint live in the top bar, not floating over the inventory");
   ok(await ev(() => !document.querySelector(".host") && !document.querySelector(".fabs")), "no permanent host banner and no floating buttons");
-  await ev(() => DBG.engine.api.say(null, "Test line from Dex")); await sleep(80);
+  await ev(() => DBG.engine.api.say(null, "Test line from Milo")); await sleep(80);
   ok(await ev(() => !document.querySelector("#hostsay").hidden && /Test line/.test(document.querySelector("#hostsay").textContent)), "host reactions appear briefly over the room");
 
   console.log("inventory switching");
@@ -329,6 +329,14 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
     const practice = DBG.puzzle.shareText({ sc: DBG.sceneById("cafe"), prize: 0, medal: "none", used: 900, potLeft: 0, hints: 0, wrong: 0, maxHeat: 0, daily: null }); return { text, practice }; });
   ok(/^Deadbolt #9 · Café Lumière/.test(s.text) && /🥇 Gold Bolt · \$31,200 · ⏱ 8:42/.test(s.text) && /🟩{6}⬜{4}/u.test(s.text) && /💡 1 hint · ❌ 2 misses · 🔥 ×2/.test(s.text) && /🔥 3-day streak/.test(s.text), "the share text has the puzzle number, result, pot bar and streak");
   ok(!/Zed/.test(s.text) && !/Zed/.test(s.practice) && /\(practice\)/.test(s.practice) && /⬜{10}/.test(s.practice), "the share text never includes the player's name; practice runs are labelled");
+
+  console.log("crate screen");
+  await fresh(); await ev(() => DBG.ui.showLobby()); await ev(() => DBG.ui.showCrates()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#crBack") && document.querySelector("#crClose").getAttribute("aria-label") === "Close" && /Close/.test(document.querySelector("#crClose2").textContent)), "the crate screen has Close buttons (top and bottom) instead of Back");
+  await ev(() => document.querySelector("#crClose2").click()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#lobby").hidden && document.querySelector("#crateScreen").hidden), "Close returns to the lobby");
+  await ev(() => DBG.ui.showCrates()); await ev(() => document.querySelector("#crClose").click()); await sleep(100);
+  ok(await ev(() => !document.querySelector("#lobby").hidden), "the top ✕ closes it too");
 
   console.log("persistence + locks");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });

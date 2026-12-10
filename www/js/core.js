@@ -19,7 +19,7 @@ DB.BOOSTERS = {
   eagle:   { name: "Eagle Eye",     icon: "👁️", rarity: "uncommon", desc: "Everything you can tap pulses for 8 seconds." },
   net:     { name: "Safety Net",    icon: "🕸️", rarity: "uncommon", desc: "Your next wrong guess is free and keeps your Heat." },
   minute:  { name: "Time Freeze",   icon: "🧊", rarity: "rare",     desc: "Stops the pot draining for 60 seconds." },
-  whisper: { name: "Host's Whisper", icon: "📣", rarity: "rare",    desc: "A hint with no time lost and no pot lost." },
+  whisper: { name: "Host's Whisper", icon: "📣", rarity: "rare",    desc: "A hint that costs nothing: no pot lost." },
   ticket:  { name: "Golden Ticket", icon: "🎟️", rarity: "epic",     desc: "Switch it on at the contract screen: tonight's payout is ×1.5." }
 };
 DB.BOOSTER_CAP = 3;
@@ -28,7 +28,7 @@ DB.PROPS = [
   { id: "whisk",    name: "Chef's Whisk",       icon: "🥄", rarity: "rare",      from: "Café Lumière" },
   { id: "trowel",   name: "Gardener's Trowel",  icon: "🌱", rarity: "rare",      from: "Palace Garden" },
   { id: "quill",    name: "Raven Quill",        icon: "🪶", rarity: "rare",      from: "Hollowmere" },
-  { id: "cards",    name: "Dex's Cue Cards",    icon: "🃏", rarity: "rare",      from: "Backstage" },
+  { id: "cards",    name: "Milo's Cue Cards",    icon: "🃏", rarity: "rare",      from: "Backstage" },
   { id: "skel",     name: "Brass Skeleton Key", icon: "🗝️", rarity: "rare",      from: "The Study" },
   { id: "cloche",   name: "Silver Cloche",      icon: "🍽️", rarity: "rare",      from: "Café Lumière" },
   { id: "croissant", name: "Gilded Croissant",  icon: "🥐", rarity: "epic",      from: "Café Lumière" },
