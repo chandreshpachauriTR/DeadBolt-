@@ -338,6 +338,26 @@ const clearAll = () => ev(() => { const g = DBG.engine.api, S = DBG.engine.state
   await ev(() => DBG.ui.showCrates()); await ev(() => document.querySelector("#crClose").click()); await sleep(100);
   ok(await ev(() => !document.querySelector("#lobby").hidden), "the top ✕ closes it too");
 
+  console.log("steady top bar + default name");
+  await fresh(); await start("study");
+  const geo = () => ev(() => { const g = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left * 10) / 10, Math.round(r.width * 10) / 10]; };
+    return JSON.stringify(["#timer", ".clockbox", "#hintBtn", "#bagBtn", "#menuBtn", "#pot", ".potbar .t", "#heat"].map(g)); });
+  const seen = new Set();
+  for (const [drain, playMs, heat, hints, wrong] of [[0, 1000, 0, 0, 0], [12345, 65000, 1, 0, 0], [35000, 599000, 2, 1, 1], [47000, 600000, 3, 2, 3], [49990, 4000000, 3, 5, 5], [50000, 5990000, 0, 0, 0]]) {
+    await ev(([d, p, h, hi, w]) => { const S = DBG.engine.state(); S.drain = d; S.playMs = p; S.heat = h; S.hints = hi; S.wrong = w; DBG.engine.api.renderInv(); }, [drain, playMs, heat, hints, wrong]);
+    await sleep(320); seen.add(await geo());
+  }
+  ok(seen.size === 1, "the timer, pot and crowd badge keep their exact position and width as the numbers change (" + seen.size + " distinct layouts)");
+  s = await ev(() => { const p = document.querySelector("#pot"); const sp = document.querySelector("#heat"); return { pot: p.textContent, digits: p.querySelectorAll(".dg").length, heat: sp.textContent }; });
+  ok(/^\$0$/.test(s.pot) && s.digits === 1, "pot digits render in fixed cells (" + s.pot + ")");
+  await fresh();
+  ok((await S(() => DBG.meta.get().name)) === "Bolttt", "a new player is called Bolttt by default");
+  s = await S(() => { localStorage.setItem("deadbolt-save-v2", JSON.stringify({ v: 2, name: "Contestant", bolts: 321 })); DBG.meta.load(); return DBG.meta.get().name; });
+  ok(s === "Bolttt" && (await S(() => DBG.meta.get().bolts)) === 321, "saves that still have the old default name are renamed, progress kept");
+  s = await S(() => { DBG.meta.get().name = "Alex"; DBG.meta.commit(); DBG.meta.load(); return DBG.meta.get().name; });
+  ok(s === "Alex", "a name the player chose is kept");
+  await fresh();
+
   console.log("persistence + locks");
   await fresh(); await ev(() => { DBG.meta.get().bolts = 777; DBG.meta.commit(); DBG.meta.load(); });
   ok((await S(() => DBG.meta.get().bolts)) === 777, "save round-trips through storage");
