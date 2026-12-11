@@ -63,7 +63,7 @@ DB.scenes.push({
   items: {
     factsheet: { name: "Fact desk sheet", icon: "📋", text: "FACT DESK: CONFIRMED FIGURES\nHarbour Bridge opened: 1932\nMount Aurelia height: 2,314 m\nMayor Vance took office: 2019\nMeridian Tower floors: 48\nRiver Orne length: 212 km" },
     archkey:   { name: "Archive key", icon: "🗝️", desc: "A small steel key on a card tag marked ARCHIVE." },
-    memo:      { name: "Budget memo", icon: "📄", text: "CITY TRANSPORT BUDGET\nLast year: 120 million\nThis year: 126 million\nPress release draft headline: “Transport budget up 4%”" },
+    memo:      { name: "Budget memo", icon: "📄", text: "CITY TRANSPORT BUDGET\nLast year: 120 million\nThis year: 126 million\nUNCHECKED press-office draft headline (do not trust it): “Transport budget up 4%”\nWork out the real change from the two budget figures above." },
     photolog:  { name: "Photo desk log", icon: "📝", text: "PHOTO DESK LOG: HARBOUR RALLY\nFrames A to D.\n• Frame C was shot before frame B.\n• Frame A was shot between C and B.\n• Frame D was the last frame of the night." },
     proof:     { name: "Page proof", icon: "📰", text: "FRONT PAGE PROOF\nHARBOUR RALLY ENDS PEACEFULLY\nA [nuetral] observer said the crowd stayed calm. Police shared [evidnce] of no incidents, a [wittness] confirmed, and the paper's [sorce] asked not to be named.\nCOPY DESK: fix every [bracketed] word. The first letters of the corrections, in order, are the SEND passcode." },
     pass:      { name: "Press pass", icon: "🪪", desc: "A laminated pass printed with tonight's date. It will work on the exit door's reader." }
@@ -105,6 +105,7 @@ DB.scenes.push({
       g.code({ id: "wire", title: "Editor's drawer", intro: "A four-digit lock. The sticky note on the desk says what it wants.", answer: "2307", onOk: function () {
         g.set("wire"); g.give("factsheet"); g.show("nrDrawerOpen"); g.clear("wire", "wireOk");
         g.note("The corkboard claims can be checked against this sheet.");
+        g.note("Wire printout had 3 bulletins in total (23:07, 23:41, 23:52).");
         g.loot("Drawer open", "Inside: the fact desk's sheet of confirmed figures.", "factsheet");
       } });
     },
@@ -131,10 +132,11 @@ DB.scenes.push({
     layout: function (g) {
       if (g.flag("headline")) return g.examine("Layout screen", "The page now carries the right headline: “Transport budget up 5%”. The picture desk has sent over its log.");
       if (!g.flag("cabUnlocked")) return g.examine("Layout screen", "The front page needs a headline about the transport budget. The draft says “up 4%”, but nobody has checked it against the real numbers. They must be in the archive.");
-      g.choice({ id: "headline", title: "Pick the headline", intro: "The memo says the budget went from 120 million to 126 million. Which headline is accurate?",
+      g.choice({ id: "headline", title: "Pick the headline", intro: "The memo says the budget went from 120 million to 126 million. The press office's 4% draft was never checked. Work out the real change and pick the accurate headline.",
         options: ["Transport budget up 4%", "Transport budget up 5%", "Transport budget up 6%", "Transport budget up 12%"], answer: 1, onOk: function () {
           g.set("headline"); g.give("photolog"); g.clear("headline", "headlineOk");
-          g.note("Photo log: order the four photos on the wall.");
+          g.note("Real budget change: 120 to 126 million = +6 million = 5%. The 4% draft was wrong.");
+          g.note("Photo log: order the four photos on the wall (there are four photos, A to D).");
           g.loot("Headline fixed", "The screen reloads with the corrected headline, and the picture desk sends its log through.", "photolog");
         } });
     },
@@ -168,8 +170,8 @@ DB.scenes.push({
       if (held === "pass") { g.take("pass"); g.set("slip"); }
       else if (held) return g.wrongTool();
       if (!g.flag("slip")) return g.examine("Exit door", "The doors lock at midnight. A reader beside them wants a press pass, and a slot holds a blank filing slip.", "Exit door: needs a press pass.");
-      g.quant({ id: "door", title: "Filing slip", intro: "Fill in the slip: how many of each did you check tonight?", rows: [
-        { icon: "📰", label: "Wire bulletins" }, { icon: "❌", label: "Wrong claims" }, { icon: "📷", label: "Photos in order" }
+      g.quant({ id: "door", title: "Filing slip", intro: "Fill in the slip: write down the totals for tonight: how many bulletins were on the wire printout, how many corkboard claims turned out WRONG, and how many photos are on the wall. Check your notebook.", rows: [
+        { icon: "📰", label: "Wire bulletins printed" }, { icon: "❌", label: "Wrong claims (of 5)" }, { icon: "📷", label: "Photos on the wall" }
       ], answer: [3, 2, 4], go: "File it", onOk: function () {
         g.set("escaped"); g.attr("nrLed", "fill", "#46e29a"); g.clear("door");
       } });
